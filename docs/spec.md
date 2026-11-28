@@ -22,7 +22,8 @@ export const served = serve(app, { origin: "http://localhost:3000", auth: { sign
 
 Each thing is defined once, usually one per file, and returns a frozen handle. Things refer to each other by handle.
 Labels (`Label`) are a string or a map per language (`{ en: "Job", it: "Lavoro" }`); they are chosen per request by
-`io.modelcontextprotocol/acceptLanguage`, else the app's `locale` (default `en`).
+`io.modelcontextprotocol/acceptLanguage`, else the HTTP `Accept-Language`, else the app's `locale` (default `en`). The
+Server Card and the AI Catalog, read by plain HTTP, follow `Accept-Language` (§ routes).
 
 ### 1.1 `defineEntity`: a record type at its web URL
 
@@ -201,7 +202,7 @@ const served = serve(app, {
 |---|---|
 | `POST <mcpPath>` | MCP, revision `2026-07-28` (earlier revisions refused). Every request needs a token: none → `401` with `WWW-Authenticate: Bearer resource_metadata="…", scope="web.read"`; an invalid or revoked one → `401 error="invalid_token"` |
 | `GET <mcpPath>/server-card` | The Server Card (SEP-2127), `application/mcp-server-card+json`: `{ $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json", name: "<reversed host>/<app>", title, description, version, icons?, remotes: [{ type: "streamable-http", url }] }`. Nothing of the map (ORG-5) |
-| `GET /.well-known/ai-catalog.json` | The AI Catalog v0.9, `application/ai-catalog+json`, the origin proof of ORG-1: `{ specVersion: "0.9", host: { displayName: <title> }, entries: [{ identifier: "urn:air:<host>:<app>:mcp", type: "application/mcp-server-card+json", url: "<origin><mcpPath>/server-card" }] }`. Both: CORS `*`, an hour's cache, an `ETag` (web-map ORG-6) |
+| `GET /.well-known/ai-catalog.json` | The AI Catalog v0.9, `application/ai-catalog+json`, the origin proof of ORG-1: `{ specVersion: "0.9", host: { displayName: <title> }, entries: [{ identifier: "urn:air:<host>:<app>:mcp", type: "application/mcp-server-card+json", url: "<origin><mcpPath>/server-card" }] }`. Both: CORS `*`, an hour's cache, an `ETag` (web-map ORG-6); `title`, `description` and `displayName` in the first language of the request's `Accept-Language` that the app's title or description is written in, else the app's `locale`, with `Content-Language` and `Vary: Accept-Language` |
 | `GET /.well-known/oauth-protected-resource` and `…/oauth-protected-resource<mcpPath>` | RFC 9728: `resource`, `authorization_servers`, `scopes_supported` (`browser_session` only with the link mode), `bearer_methods_supported`, `resource_name` |
 | `/oauth/*`, `/.well-known/oauth-authorization-server`, `/oauth/grants` | The sign-in module, with `auth.signIn` ([auth.md](auth.md)) |
 | `GET`/`POST /session-transfer/<code>`, `POST /session-transfer/sign-out` | Session transfer (§6) |

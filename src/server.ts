@@ -121,12 +121,27 @@ type Extra = { grant: Grant; locale: string; elicitsUrl: boolean; origin: string
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
 
-/** A public discovery document (Server Card, AI Catalog): its media type, CORS `*`, an hour's cache and an ETag (304 on `If-None-Match`). */
-async function discoveryDocument(request: Request, body: unknown, type: string): Promise<Response> {
+/** The languages an `Accept-Language` header asks for, by its q weights (`*` and q=0 dropped). */
+function acceptedLanguages(header: string | null | undefined): string[] {
+  return (header ?? "")
+    .split(",")
+    .map((part, index) => {
+      const [tag = "", ...params] = part.trim().split(";")
+      const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="))
+      const weight = q ? Number(q.slice(2)) : 1
+      return { tag: tag.trim(), weight: Number.isFinite(weight) ? weight : 0, index }
+    })
+    .filter((e) => e.tag && e.tag !== "*" && e.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+    .map((e) => e.tag)
+}
+
+/** A public discovery document (Server Card, AI Catalog): its media type, CORS `*`, an hour's cache and an ETag (304 on `If-None-Match`), in `language` (`Content-Language`, `Vary: Accept-Language`). */
+async function discoveryDocument(request: Request, body: unknown, type: string, language: string): Promise<Response> {
   const text = JSON.stringify(body)
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))
   const etag = `"${Array.from(digest.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("")}"`
-  const headers = { "content-type": type, "cache-control": "public, max-age=3600", etag, ...DISCOVERY_CORS }
+  const headers = { "content-type": type, "cache-control": "public, max-age=3600", etag, "content-language": language, vary: "Accept-Language", ...DISCOVERY_CORS }
   const match = (request.headers.get("if-none-match") ?? "").split(",").map((t) => t.trim().replace(/^W\//, ""))
   if (match.includes(etag) || match.includes("*")) return new Response(null, { status: 304, headers })
   return new Response(request.method === "HEAD" ? null : text, { status: 200, headers })
@@ -493,7 +508,8 @@ export function serve(app: App, options: ServeOptions): ServedApp {
     }
     const meta = (body.params?._meta ?? {}) as Record<string, unknown>
     const langs = meta[LANG_META]
-    const locale = (Array.isArray(langs) ? String(langs[0] ?? "") : typeof langs === "string" ? langs.split(",")[0]!.split(";")[0]!.trim() : "") || app.locale
+    // The person's language: the request's `_meta`, else its HTTP Accept-Language, else the app's.
+    const locale = (Array.isArray(langs) ? String(langs[0] ?? "") : typeof langs === "string" ? (acceptedLanguages(langs)[0] ?? "") : "") || acceptedLanguages(request.headers.get("accept-language"))[0] || app.locale
     const caps = (meta[CAPS_META] ?? {}) as { elicitation?: { url?: unknown } }
     if (body.method?.startsWith("events/") && notifications) {
       try {
@@ -521,12 +537,25 @@ export function serve(app: App, options: ServeOptions): ServedApp {
     return json(row, 200, headers)
   }
 
-  function card(origin: string) {
+  /** The languages the app's title and description are written in: the app's first. */
+  const cardLanguages = [...new Set([app.locale, ...[app.config.title, app.config.description].flatMap((l) => (typeof l === "string" ? [] : Object.keys(l)))])]
+
+  /** A discovery document's language: the first the request's Accept-Language asks for that the app has (exact, then its primary tag), else the app's. */
+  function documentLanguage(request: Request): string {
+    for (const tag of acceptedLanguages(request.headers.get("accept-language"))) {
+      const lower = tag.toLowerCase()
+      const found = cardLanguages.find((l) => l.toLowerCase() === lower) ?? cardLanguages.find((l) => l.toLowerCase() === lower.split("-")[0])
+      if (found) return found
+    }
+    return app.locale
+  }
+
+  function card(origin: string, locale: string) {
     return {
       $schema: SERVER_CARD_SCHEMA,
       name: `${reverseHost(origin)}/${app.name}`,
-      title: localize(app.config.title, app.locale, app.locale),
-      description: localize(app.config.description, app.locale, app.locale),
+      title: localize(app.config.title, locale, app.locale),
+      description: localize(app.config.description, locale, app.locale),
       version: app.config.version,
       ...(app.config.icons?.length ? { icons: app.config.icons } : {}),
       remotes: [{ type: "streamable-http", url: origin + mcpPath }],
@@ -540,16 +569,20 @@ export function serve(app: App, options: ServeOptions): ServedApp {
     const get = request.method === "GET" || request.method === "HEAD"
     if (path === mcpPath) return mcp(request, origin)
     if ((path === `${mcpPath}/server-card` || path === AI_CATALOG_PATH) && request.method === "OPTIONS") return new Response(null, { status: 204, headers: DISCOVERY_CORS })
-    if (path === `${mcpPath}/server-card` && get) return discoveryDocument(request, card(origin), SERVER_CARD_TYPE)
+    if (path === `${mcpPath}/server-card` && get) {
+      const language = documentLanguage(request)
+      return discoveryDocument(request, card(origin, language), SERVER_CARD_TYPE, language)
+    }
     if (path === AI_CATALOG_PATH && get) {
       // One entry: this app's Server Card by URL (identifier `urn:air:<host>:<app>:mcp`); its title, description and
       // version are read from the card, not repeated here.
+      const language = documentLanguage(request)
       const catalog = {
         specVersion: AI_CATALOG_SPEC_VERSION,
-        host: { displayName: localize(app.config.title, app.locale, app.locale) },
+        host: { displayName: localize(app.config.title, language, app.locale) },
         entries: [{ identifier: `urn:air:${new URL(origin).hostname}:${app.name}:mcp`, type: SERVER_CARD_TYPE, url: `${origin}${mcpPath}/server-card` }],
       }
-      return discoveryDocument(request, catalog, AI_CATALOG_TYPE)
+      return discoveryDocument(request, catalog, AI_CATALOG_TYPE, language)
     }
     if ((path === "/.well-known/oauth-protected-resource" || path === `/.well-known/oauth-protected-resource${mcpPath}`) && get) {
       const scopes = ALL_SCOPES.filter((s) => s !== SCOPES.browserSession || linkMode)

@@ -62,8 +62,9 @@ Server members: `origin` (required), `origins` (further origins, optional). A pe
 - **ORG-6 Discovery, as `@clegra/sdk` serves it.** The Server Card (MCP Server Cards, SEP-2127) is served at
   `<mcp-url>/server-card` with the media type `application/mcp-server-card+json`, and carries only `$schema`
   (`https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json`), `name` (`<reversed host>/<app>`),
-  `title`, `description` (each 1 to 100 characters), `version`, `icons` and the remote (the MCP endpoint, type
-  `streamable-http`). `https://<origin>/.well-known/ai-catalog.json` on the site's origin is an AI Catalog (v0.9, the
+  `title`, `description` (each 1 to 100 characters, in the language the request's `Accept-Language` asks for when
+  the app has it, with `Content-Language` and `Vary: Accept-Language`), `version`, `icons` and the remote (the MCP
+  endpoint, type `streamable-http`). `https://<origin>/.well-known/ai-catalog.json` on the site's origin is an AI Catalog (v0.9, the
   release candidate of v1.0), media type `application/ai-catalog+json`, that lists that card by URL:
 
   ```json

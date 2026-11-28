@@ -4,6 +4,17 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## 0.4.0-next.7 (2026-11-28)
+
+- The Server Card (`<mcpPath>/server-card`) and the AI Catalog (`/.well-known/ai-catalog.json`) follow the request's
+  `Accept-Language`: `title`, `description` and the catalog's `displayName` are the app's labels in the first asked
+  language the app's title or description is written in (exact tag, then its primary subtag; q weights honoured),
+  else the app's `locale`; both answer with `Content-Language` and `Vary: Accept-Language`, and their ETag differs
+  per language. They were always in the app's `locale`, so a host that read an app's card for an Italian person got
+  its English title.
+- An MCP request without `io.modelcontextprotocol/acceptLanguage` in its `_meta` takes the person's language from
+  its HTTP `Accept-Language` before falling back to the app's `locale`.
+
 ## 0.4.0-next.6 (2026-11-28)
 
 - Local stacks work like production. Outside production, a loopback host (`localhost`, `*.localhost`, `127.0.0.1`,

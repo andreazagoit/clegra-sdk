@@ -224,6 +224,30 @@ describe("web-map", () => {
     assert.ok(!resources.some((r) => r.uri.startsWith(`${ORIGIN}/`)), "no page is an MCP resource")
   })
 
+  test("the Server Card and the AI Catalog follow Accept-Language (Content-Language, Vary), the app's language when none is offered", async () => {
+    const { served } = fixture()
+    const read = async (path: string, language?: string) => {
+      const r = await served.fetch(new Request(`${ORIGIN}${path}`, { headers: language ? { "accept-language": language } : {} }))
+      return { language: r.headers.get("content-language"), vary: r.headers.get("vary"), etag: r.headers.get("etag"), body: (await r.json()) as { title?: string; description?: string; host?: { displayName: string } } }
+    }
+    const it = await read("/mcp/server-card", "it-IT,it;q=0.9,en;q=0.8")
+    assert.deepEqual([it.language, it.vary, it.body.title, it.body.description], ["it", "Accept-Language", "Lavori", "Job requests"])
+    const en = await read("/mcp/server-card", "en-GB")
+    assert.deepEqual([en.language, en.body.title], ["en", "Jobs"])
+    assert.notEqual(it.etag, en.etag)
+    assert.deepEqual([(await read("/mcp/server-card", "fr, it;q=0.5")).body.title, (await read("/mcp/server-card", "fr")).body.title, (await read("/mcp/server-card", "it;q=0, en;q=0.1")).body.title], ["Lavori", "Jobs", "Jobs"])
+    const catalog = await read("/.well-known/ai-catalog.json", "it")
+    assert.deepEqual([catalog.language, catalog.vary, catalog.body.host?.displayName], ["it", "Accept-Language", "Lavori"])
+  })
+
+  test("without _meta the MCP server reads the person's language from Accept-Language", async () => {
+    const { served, signIn } = fixture()
+    const token = await signIn.dev.token({ person: "ada" })
+    const answer = await served.fetch(new Request(`${ORIGIN}/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover", "accept-language": "it-IT,it;q=0.9" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "clegra-test", version: "1.0.0" }, "io.modelcontextprotocol/clientCapabilities": {} } } }) }))
+    const text = await answer.text()
+    assert.match(text, /"title":"Lavori"/)
+  })
+
   test("nothing of the map is public: the Server Card carries only its schema, name, icons, description and the endpoint; the AI Catalog lists it", async () => {
     const { served } = fixture()
     const card = await served.fetch(new Request(`${ORIGIN}/mcp/server-card`))
@@ -246,6 +270,9 @@ describe("web-map", () => {
       host: { displayName: body.title },
       entries: [{ identifier: `urn:air:${host}:${String(body.name).split("/")[1]}:mcp`, type: "application/mcp-server-card+json", url: `${ORIGIN}/mcp/server-card` }],
     })
+    assert.equal(body.title, "Jobs")
+    assert.equal(card.headers.get("content-language"), "en")
+    assert.equal(card.headers.get("vary"), "Accept-Language")
     const preflight = await served.fetch(new Request(`${ORIGIN}/.well-known/ai-catalog.json`, { method: "OPTIONS" }))
     assert.equal(preflight.status, 204)
     assert.equal(preflight.headers.get("access-control-allow-headers"), "Content-Type, If-None-Match")
