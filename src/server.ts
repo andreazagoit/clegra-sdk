@@ -1,6 +1,7 @@
 import { createMcpHandler, inputRequired, McpServer, ResourceNotFoundError, ResourceTemplate, type CallToolResult, type ServerContext, type ServerEventBus } from "@modelcontextprotocol/server"
 import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills"
 
+import { A2UI_MIME_TYPE, a2uiContent, a2uiTemplateUri, checkA2ui, templatesOf } from "./a2ui"
 import { AccessLog, ALL_SCOPES, grantHas, Revocations, SCOPES, scopeOf, type AuditEntry } from "./access"
 import { agentCatalog } from "./agents"
 import { jsonSchemaOf, type App } from "./app"
@@ -263,6 +264,11 @@ export function serve(app: App, options: ServeOptions): ServedApp {
       if (!tool.config.annotations.readOnly) changed.add(uri)
     }
     for (const l of result.links ?? []) links.push({ type: "resource_link", uri: l.url, name: l.name, mimeType: "text/html" })
+    // What the result shows people (A2UI over MCP, ./a2ui.ts): one embedded resource, for the person.
+    if (result.a2ui?.length) {
+      checkA2ui(result.a2ui, `tool "${tool.name}": its result's a2ui`)
+      links.push(a2uiContent(`a2ui://${tool.config.a2ui?.name ?? "result"}/${encodeURIComponent(tool.name)}`, result.a2ui) as never)
+    }
     const data = result.data ?? {}
     return {
       content: [{ type: "text", text: result.text ?? JSON.stringify(data) }, ...links],
@@ -293,7 +299,9 @@ export function serve(app: App, options: ServeOptions): ServedApp {
       const a = c.annotations
       const mapMeta = c.entity || c.page ? { entity: c.entity?.name, on: c.on ?? "collection", ...(c.on === "record" ? { recordArg: c.recordArg ?? "id" } : {}), ...(pageOf(tool) ? { page: pageOf(tool) } : {}) } : null
       const shareMeta = c.accepts?.length || c.plugins?.length ? { ...(c.accepts?.length ? { accepts: c.accepts.map((x) => ({ ...x, title: t(x.title) })) } : {}), ...(c.plugins?.length ? { plugins: c.plugins.map((x) => ({ ...x, title: t(x.title) })) } : {}) } : null
-      const meta: Record<string, unknown> = { ...(mapMeta ? { [WEB_MAP]: mapMeta } : {}), ...(shareMeta ? { [APP_SHARE]: shareMeta } : {}), ...(c.visibility === "app" ? { ui: { visibility: ["app"] } } : {}) }
+      // `_meta.ui`: hidden from models (`visibility`), and the A2UI template its results are drawn with (./a2ui.ts).
+      const ui = { ...(c.visibility === "app" ? { visibility: ["app"] } : {}), ...(c.a2ui ? { resourceUri: a2uiTemplateUri(c.a2ui), mimeType: A2UI_MIME_TYPE } : {}) }
+      const meta: Record<string, unknown> = { ...(mapMeta ? { [WEB_MAP]: mapMeta } : {}), ...(shareMeta ? { [APP_SHARE]: shareMeta } : {}), ...(Object.keys(ui).length ? { ui } : {}) }
       const scope = scopeOf(tool)
       register(
         tool.name,
@@ -412,9 +420,22 @@ export function serve(app: App, options: ServeOptions): ServedApp {
           const flat = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, Array.isArray(v) ? String(v[0]) : String(v)]))
           const row = await c.get(flat, ctxBase)
           if (!row) throw new ResourceNotFoundError(uri.href)
-          return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(row) }] }
+          // The record drawn for people (A2UI over MCP): its whole surface beside its JSON.
+          const surface = c.a2ui ? await c.a2ui(row, ctxBase) : null
+          if (surface) checkA2ui(surface, `entity "${e.name}": its record's a2ui`)
+          return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(row) }, ...(surface ? [{ uri: uri.href, mimeType: A2UI_MIME_TYPE, text: JSON.stringify(surface) }] : [])] }
         },
       )
+    }
+
+    // The A2UI templates the tools' results are drawn with (`a2ui://<name>`), in the caller's language: layouts, no data.
+    for (const template of templatesOf(app.tools.values()).values()) {
+      const uri = a2uiTemplateUri(template)
+      server.registerResource(`a2ui:${template.name}`, uri, { title: template.config.title ? t(template.config.title) : template.name, mimeType: A2UI_MIME_TYPE, cacheHint: { cacheScope: "private", ttlMs: 300_000 } }, async () => {
+        const messages = await template.config.messages(ctxBase)
+        checkA2ui(messages, `A2UI template "${template.name}"`)
+        return { contents: [{ uri, mimeType: A2UI_MIME_TYPE, text: JSON.stringify(messages) }] }
+      })
     }
 
     // The pages this person may open (web-map §5), and the badges and widgets.

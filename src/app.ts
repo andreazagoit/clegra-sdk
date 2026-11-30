@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import type { AgentHandle, AppConfig, BadgeHandle, EntityHandle, PageHandle, ToolHandle, WidgetHandle } from "./define"
+import { templatesOf } from "./a2ui"
 import { pathVars, templateProblem, templateVars } from "./template"
 
 /** An app, checked and ready to serve. Pure: nothing is served until `serve(app, …)`. */
@@ -138,6 +139,9 @@ export function defineApp(config: AppConfig): App {
       }
     }
   }
+
+  // A2UI templates (./a2ui.ts): one per name across the tools.
+  templatesOf(tools.values())
 
   for (const a of agents.values()) {
     const c = a.config

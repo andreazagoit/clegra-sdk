@@ -4,6 +4,18 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## 0.4.0-next.8 (2026-11-30)
+
+- A2UI over MCP (A2UI v1.0, its guide «A2UI over MCP»): what a tool's result and a record show people, drawn by a
+  host with its own components. `ToolResult.a2ui` (A2UI 1.0 messages of one surface) is sent as one embedded resource
+  of type `application/a2ui+json` for the person (`annotations.audience: ["user"]`); `defineA2uiTemplate({ name,
+  title?, messages(ctx) })` serves a layout as the resource `a2ui://<name>` in the caller's language, and a tool's
+  `a2ui` names it in `_meta.ui` (`resourceUri`, `mimeType`), its results then carrying only their data
+  (`updateDataModel`); `defineEntity({ a2ui(record, ctx) })` adds the record's whole surface beside its JSON when its
+  resource is read. Messages are checked when sent (A2UI 1.0, one kind each, one surface); `defineApp` refuses two
+  templates of one name. New exports: `defineA2uiTemplate`, `a2uiTemplateUri`, `A2UI_MIME_TYPE`, the types
+  `A2uiMessage`, `A2uiTemplateConfig`, `A2uiTemplateHandle`, `RecordA2ui`.
+
 ## 0.4.0-next.7 (2026-11-28)
 
 - The Server Card (`<mcpPath>/server-card`) and the AI Catalog (`/.well-known/ai-catalog.json`) follow the request's

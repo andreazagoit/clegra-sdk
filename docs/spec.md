@@ -84,10 +84,13 @@ const completeJob = defineTool({
   map: { input: "standardField" } }]`, `plugins: [{ target: { url } | { builtin }, recordType, title, icon?, map: {
   input: "/json/pointer" }, urlArg? }]`. A tool with either must have a closed input (`z.strictObject`, SHR-3).
 - **`visibility: "app"`** hides the tool from models (`_meta.ui.visibility: ["app"]`).
+- **`a2ui`** (an A2UI template, §1.6) names the layout its results are drawn with (`_meta.ui.resourceUri`
+  `a2ui://<name>`, `_meta.ui.mimeType` `application/a2ui+json`).
 - **`allow(ctx)`**: whether this person may use the tool now; when false the call is `permission_denied`.
-- **`run`** returns `{ data?, text?, records?, links? }` or nothing: `data` is `structuredContent`, `text` the text
-  content (default the JSON of `data`), `records` become `resource_link`s at their web URLs, `links` (`{ url, name }`)
-  `resource_link`s to pages (PAGE-3). Records a write returns are reported as changed. Throw `AppError(code, message,
+- **`run`** returns `{ data?, text?, records?, links?, a2ui? }` or nothing: `data` is `structuredContent`, `text` the
+  text content (default the JSON of `data`), `records` become `resource_link`s at their web URLs, `links` (`{ url, name
+  }`) `resource_link`s to pages (PAGE-3), `a2ui` (A2UI 1.0 messages of one surface, §1.6) an embedded resource for the
+  person. Records a write returns are reported as changed. Throw `AppError(code, message,
   details?)` for an error the caller should see.
 
 **The context** (`ctx`, also given to `get`, `list`, `allow`, badges, widgets):
@@ -151,12 +154,46 @@ confirmed; an agent has 1 to 200 `maxSteps`, at most 6 starters, and schedules w
 minute (no more often than hourly, AGT-8) that name an existing starter; `create_bound_browser_session` and
 `create_browser_session` are reserved.
 
+### 1.6 A2UI: what results and records show people
+
+```ts
+const jobCard = defineA2uiTemplate({ name: "job-card", title: "Job", messages: (ctx) => [
+  { version: "1.0", createSurface: { surfaceId: "job", catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json" } },
+  { version: "1.0", updateComponents: { surfaceId: "job", components: [
+    { id: "root", component: "Card", child: "col" },
+    { id: "col", component: "Column", children: ["title", "take"] },
+    { id: "title", component: "Text", text: { "@path": "/title" } },
+    { id: "take", component: "Button", child: "take-label", action: { event: { name: "job.take", context: { id: { "@path": "/url" } } } } },
+    { id: "take-label", component: "Text", text: ctx.t({ en: "Take on", it: "Prendi in carico" }) },
+  ] } },
+] })
+const getJob = defineTool({ /* … */ a2ui: jobCard, run: (_i, ctx, r) => ({ data: r, a2ui: [{ version: "1.0", updateDataModel: { surfaceId: "job", path: "/", value: r } }] }) })
+defineEntity({ /* … */ a2ui: (record, ctx) => [/* the record's whole surface: createSurface with its components and dataModel */] })
+```
+
+A2UI over MCP (A2UI's guide, https://a2ui.org/guides/a2ui-over-mcp/; A2UI v1.0). A host that draws A2UI shows these
+with its own components; any other client keeps the text and the record links.
+
+- **A result's `a2ui`**: A2UI 1.0 messages (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`,
+  each `version: "1.0"`, all of one surface) sent as one embedded resource (`{ type: "resource", resource: { uri,
+  mimeType: "application/a2ui+json", text } }`, `annotations.audience: ["user"]`).
+- **A template** (`defineA2uiTemplate({ name, title?, messages(ctx) })`): the resource `a2ui://<name>` of type
+  `application/a2ui+json`, read in the caller's language (a layout, no data: kept by hosts for a few minutes); a tool
+  names it with `a2ui`, and its results carry only their data. A host applies the result's messages to the template's.
+- **A record's surface** (`defineEntity({ a2ui(record, ctx) })`): its whole surface (no template) as a second item of
+  its resource's `contents`, beside its JSON; null for none.
+- **Events**: a component's `action.event` names one of the app's tools and its `context` is the tool's arguments; the
+  host calls the tool as the person (a write with its own confirmation) and applies the A2UI of the answer to the
+  surface on screen, so a write's result usually carries the record's data again (`updateDataModel`).
+- Checked when sent: A2UI 1.0, one kind per message, one surface; two templates of one name are refused by `defineApp`.
+
 ## 2. On the wire
 
 | Definition | Becomes |
 |---|---|
 | The app | `server/discover`: `serverInfo` (name, version, title, description, icons), `instructions`, `capabilities.extensions`: `com.clegra/web-map` `{ revision: "0.2", origin }`; `com.clegra/app-share` `{ revision: "0.1" }` when a tool or an entity declares sharing; `io.modelcontextprotocol/events` `{ delivery: ["webhook"] }` with notification types; `io.modelcontextprotocol/skills` with agents |
-| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/app-share"]: { accepts?, plugins? }` (titles translated), `_meta.ui.visibility` when app-only |
+| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/app-share"]: { accepts?, plugins? }` (titles translated), `_meta.ui.visibility` when app-only, `_meta.ui.resourceUri` and `mimeType` with an A2UI template |
+| An A2UI template | The resource `a2ui://<name>`, `mimeType: application/a2ui+json`: its messages in the caller's language |
 | An entity | A resource template `uriTemplate: <origin><path>`, `mimeType: application/json`, `_meta["com.clegra/web-map"].record: { entity, get?, list?, card }` (`get`/`list`: its first read-only record and collection tools), `_meta["com.clegra/app-share"].shareAs`; reads are `cacheScope: private` with `ttlMs` |
 | Pages | One resource, `webmap://pages`: `{ pages: [{ url, name, title, role, entity?, nav?, tools?, badge?, frame? }] }`, only those the person may open |
 | A badge | The resource `webmap://badges/<name>`: `{ "value": n }` |
@@ -165,7 +202,8 @@ minute (no more often than hourly, AGT-8) that name an existing starter; `create
 | Session transfer | The tools `create_bound_browser_session` (when the app has a login; hidden from models) and `create_browser_session` (with `sessionTransfer.link`), marker `_meta["com.clegra/session-transfer"]: { revision: "0.3", mode }` |
 | Notification types | `events/list`, `events/subscribe`, `events/unsubscribe` (§7) |
 
-Tool results carry `resource_link`s to records and pages, and `_meta["com.clegra/web-map"].changed` for what changed.
+Tool results carry `resource_link`s to records and pages, an embedded `application/a2ui+json` resource with `a2ui`,
+and `_meta["com.clegra/web-map"].changed` for what changed. A record's resource adds its A2UI surface beside its JSON.
 
 ## 3. `serve(app, options)`
 

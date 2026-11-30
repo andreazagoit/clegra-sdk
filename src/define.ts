@@ -1,5 +1,6 @@
 import type { z } from "zod"
 
+import type { A2uiMessage, A2uiTemplateHandle, RecordA2ui } from "./a2ui"
 import type { Label } from "./labels"
 
 // ------------------------------------------------------------------ who is calling
@@ -77,6 +78,11 @@ export type EntityConfig<S extends z.ZodObject> = {
   shareAs?: ShareAs[]
   /** How long a client may show a read record before reading it again (REC-3), default 30 000 ms. */
   ttlMs?: number
+  /**
+   * The record drawn for people (A2UI over MCP, ./a2ui.ts): its whole surface, A2UI 1.0 messages of one surface, sent
+   * beside its JSON when its resource is read. Null: none for this record.
+   */
+  a2ui?: RecordA2ui<z.infer<S>>
 }
 
 export type EntityHandle<S extends z.ZodObject = z.ZodObject> = { readonly kind: "entity"; readonly name: string; readonly config: EntityConfig<S> }
@@ -113,6 +119,11 @@ export type ToolResult = {
   records?: { entity: EntityHandle; record: Record<string, unknown> }[]
   /** Pages or other URLs to offer the person (PAGE-3). */
   links?: { url: string; name: string }[]
+  /**
+   * What the result shows people (A2UI over MCP, ./a2ui.ts): A2UI 1.0 messages of one surface, sent as an embedded
+   * resource for the person. With the tool's template (`a2ui`), usually only the data (`updateDataModel`).
+   */
+  a2ui?: readonly A2uiMessage[]
 }
 
 export type RecordOf<E> = E extends EntityHandle<infer S> ? z.infer<S> : undefined
@@ -135,6 +146,8 @@ export type ToolConfig<I extends z.ZodObject, E extends EntityHandle | undefined
   confirm?: ConfirmConfig<z.infer<I>, RecordOf<E>>
   accepts?: Accept[]
   plugins?: Plugin[]
+  /** The A2UI template its results are drawn with (`_meta.ui.resourceUri`, an `a2ui://` resource: ./a2ui.ts). */
+  a2ui?: A2uiTemplateHandle
   /** `"app"`: hidden from models (`_meta.ui.visibility`), for the client's own UI. */
   visibility?: "app"
   /** Whether this person may use the tool now; a tool they may not use is not listed (ORG-4). */

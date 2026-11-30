@@ -21,7 +21,7 @@ the person signs in once on the app's own page. Full reference: [spec.md](spec.m
 ## Imports
 
 ```ts
-import { AppError, defineAgent, defineApp, defineBadge, defineEntity, definePage, defineTool, defineWidget, serve, MemoryStore, SqlStore } from "@clegra/sdk"
+import { AppError, defineA2uiTemplate, defineAgent, defineApp, defineBadge, defineEntity, definePage, defineTool, defineWidget, serve, MemoryStore, SqlStore } from "@clegra/sdk"
 import { createSignIn, devSignIn, passwordLogin, SqlSignInStore, newSignInKey } from "@clegra/sdk/signin"
 import { listen, toNodeHandler } from "@clegra/sdk/node"
 import { clegraMiddleware } from "@clegra/sdk/express"
@@ -32,8 +32,9 @@ import { testClient, confirmOnPage } from "@clegra/sdk/testing"
 ## Shapes
 
 ```ts
-defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({...}), card: { title, subtitle?, status?, amount?, date? }, get(vars, ctx), list?(query, ctx), shareAs?: [{ type, fields: { field: "/pointer" } }], ttlMs? })
-defineTool({ name, title, description, input: z.object({...}), output?, annotations, entity?, on?: "record" | "collection", recordArg?, page?, confirm?: { message(i, ctx, r), values?(i, ctx, r) }, accepts?, plugins?, visibility?: "app", allow?(ctx), run(input, ctx, record) → { data?, text?, records?, links? } | void })
+defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({...}), card: { title, subtitle?, status?, amount?, date? }, get(vars, ctx), list?(query, ctx), shareAs?: [{ type, fields: { field: "/pointer" } }], ttlMs?, a2ui?(record, ctx) → A2UI messages | null })
+defineTool({ name, title, description, input: z.object({...}), output?, annotations, entity?, on?: "record" | "collection", recordArg?, page?, confirm?: { message(i, ctx, r), values?(i, ctx, r) }, accepts?, plugins?, visibility?: "app", a2ui?: template, allow?(ctx), run(input, ctx, record) → { data?, text?, records?, links?, a2ui? } | void })
+defineA2uiTemplate({ name, title?, messages(ctx) → A2UI 1.0 messages: createSurface + updateComponents })   // a2ui://<name>; results then carry updateDataModel
 definePage({ name, title, path: "/jobs{?status}", role: "list" | "record" | "create" | "dashboard" | "settings" | "other", entity?, nav?: { section?, order }, tools?: string[], badge?, frame?, allow?(ctx) })
 defineBadge({ name, title?, value(ctx) → number, allow? })
 defineWidget({ name, title, description?, sizes: ["small" | "medium" | "large"], data(ctx) → { title, value?, unit?, trend?, rows?, url? }, allow? })

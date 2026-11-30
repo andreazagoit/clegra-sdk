@@ -37,7 +37,7 @@ is made, checked and published.
 
 | Entry | What |
 | --- | --- |
-| `@clegra/sdk` | `defineEntity`, `defineTool`, `definePage`, `defineBadge`, `defineWidget`, `defineAgent`, `defineApp`, `serve`, `AppError`, `MemoryStore`, `SqlStore`, `SCOPES`, `agentDigest`, types. Web APIs only: `served.fetch(request)` runs on any runtime |
+| `@clegra/sdk` | `defineEntity`, `defineTool`, `definePage`, `defineBadge`, `defineWidget`, `defineAgent`, `defineA2uiTemplate`, `defineApp`, `serve`, `AppError`, `MemoryStore`, `SqlStore`, `SCOPES`, `agentDigest`, types. Web APIs only: `served.fetch(request)` runs on any runtime |
 | `@clegra/sdk/signin` | `createSignIn`, `devSignIn`, `passwordLogin`, `MemorySignInStore`, `SqlSignInStore`, `newSignInKey`, `frameCookie`: the app's own OAuth 2.1 server on its login, with the access profile's scopes and the grants page |
 | `@clegra/sdk/next` | `toNextHandlers(served)`, `withClegra`, `clegraRewrites`, `recordProxy` |
 | `@clegra/sdk/node` | `listen(served)`, `toNodeHandler(served)` |
