@@ -14,7 +14,7 @@ the person signs in once on the app's own page. Full reference: [spec.md](spec.m
   also works when the path has one variable). The handler gets the record as its third argument.
 - Return records as `records: [{ entity, record }]` so results link to them; mark counters with `ctx.changed(badge)`.
 - Every variable of a tool's `page` must be an input or a variable of its record's path.
-- A tool that receives shared content (`accepts`, `plugins`) has `z.strictObject` input.
+- A tool that is a block of flows (`flow`) has `z.strictObject` input (nested objects too) and every property, nested ones too, titled: `.meta({ label: { en: "Customer", it: "Cliente" } })` (or `.meta({ title })`). A flow's call is `ctx.flow` (`{ run, step, attempt, attended, source }`): text from its `source` is a third party's.
 - `get` returns null for what this person may not see. Scope every query by `ctx.person` (and `ctx.person.tenant`).
 - Never put tokens in URLs; never fetch another app's record URL; never poll (use `ctx.changed`, events).
 
@@ -32,19 +32,19 @@ import { testClient, confirmOnPage } from "@clegra/sdk/testing"
 ## Shapes
 
 ```ts
-defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({...}), card: { title, subtitle?, status?, amount?, date? }, get(vars, ctx), list?(query, ctx), shareAs?: [{ type, fields: { field: "/pointer" } }], ttlMs?, a2ui?(record, ctx) → A2UI messages | null })
-defineTool({ name, title, description, input: z.object({...}), output?, annotations, entity?, on?: "record" | "collection", recordArg?, page?, confirm?: { message(i, ctx, r), values?(i, ctx, r) }, accepts?, plugins?, visibility?: "app", a2ui?: template, allow?(ctx), run(input, ctx, record) → { data?, text?, records?, links?, a2ui? } | void })
+defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({...}), card: { title, subtitle?, status?, amount?, date? }, get(vars, ctx), list?(query, ctx), contents?: [{ type, fields: { field: "/pointer" } }], ttlMs?, a2ui?(record, ctx) → A2UI messages | null })
+defineTool({ name, title, description, input: z.object({...}), output?, annotations, entity?, on?: "record" | "collection", recordArg?, page?, confirm?: { message(i, ctx, r), values?(i, ctx, r) }, flow?: { block?: { title?, icon?, unattended?, accepts?: [{ type, map: { input: "standardField" }, mimeTypes? }], returns?: [{ type, fields: { standardField: "/pointer" } }] }, buttons?: [{ id, title?, on: { builtin: "mail", content: "conversation" } | { url, recordType } | { content }, prepare: "map" | "clegra", map?, hint?, confirm?, urlInput? }] }, visibility?: "app", a2ui?: template, allow?(ctx), run(input, ctx, record) → { data?, text?, records?, links?, a2ui? } | void })
 defineA2uiTemplate({ name, title?, messages(ctx) → A2UI 1.0 messages: createSurface + updateComponents })   // a2ui://<name>; results then carry updateDataModel
 definePage({ name, title, path: "/jobs{?status}", role: "list" | "record" | "create" | "dashboard" | "settings" | "other", entity?, nav?: { section?, order }, tools?: string[], badge?, frame?, allow?(ctx) })
 defineBadge({ name, title?, value(ctx) → number, allow? })
 defineWidget({ name, title, description?, sizes: ["small" | "medium" | "large"], data(ctx) → { title, value?, unit?, trend?, rows?, url? }, allow? })
 defineAgent({ name: "kebab-name", description, instructions, tools: [handles], tier?: "fast" | "standard" | "strong", maxSteps?, approval?: { change: "ask" | "always" }, starters?, schedules?: [{ name, title?, cron: "0 8 * * 1", timezone?, starter: 0 }] })
-defineApp({ name, title, description, version, locale?, icons?, instructions?, entities, tools, pages, badges, widgets, agents, notifications?: { type: { title } }, sessionTransfer?: { link: true } })
+defineApp({ name, title, description, version, locale?, icons?, instructions?, entities, tools, pages, badges, widgets, agents, notifications?: { type: { title, trigger?: { recordType, filters?: [{ field: "/pointer", title, kind }] } } }, sessionTransfer?: { link: true } })
 serve(app, { origin?, mcpPath?, auth: { signIn } | { verify, authorizationServers, sessions?, revoke? }, store?, audit?, auditReads?, auditDays?, clientOrigins?, confirmWaitMs?, pages?: "generated", events?, bus?, mcp? })
 ```
 
 `ctx`: `person`, `grant`, `locale`, `t(label)`, `has(scope)`, `origin`, `url(entity, record)`, `changed(...)`,
-`notify({ type, title, url, … })`, `activity({ id, type, title, state, … })`, `source`.
+`notify({ type, title, url, … })`, `activity({ id, type, title, state, … })`, `flow` (a flow's call, else null).
 
 Errors: `throw new AppError("not_found" | "invalid_input" | "permission_denied" | "conflict" | "rate_limited" | "<yours>", message, details?)`.
 

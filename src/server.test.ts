@@ -28,7 +28,7 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     card: { title: "title", subtitle: "customer", status: "status" },
     get: ({ id }) => jobs.get(id!) ?? null,
     list: () => ({ rows: [...jobs.values()] }),
-    shareAs: [{ type: "contact", fields: { name: "/customer" } }],
+    contents: [{ type: "contact", fields: { name: "/customer" } }],
   })
   const open = defineBadge({ name: "open", value: () => [...jobs.values()].filter((j) => j.status === "open").length })
   const jobsPage = definePage({ name: "jobs", title: { en: "Jobs", it: "Lavori" }, path: "/jobs{?status}", role: "list", entity: job, nav: { section: { en: "Work", it: "Lavoro" }, order: 10 }, badge: open, frame: true })
@@ -85,16 +85,18 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     name: "job.create",
     title: { en: "New job", it: "Nuovo lavoro" },
     description: "Creates a job",
-    input: z.strictObject({ title: z.string(), customer: z.string().optional() }),
+    input: z.strictObject({ title: z.string().meta({ label: { en: "Title", it: "Titolo" } }), customer: z.string().optional().meta({ title: "Customer" }) }),
     annotations: { readOnly: false, destructive: false },
     entity: job,
-    accepts: [{ type: "message", title: { en: "New job", it: "Nuovo lavoro" }, map: { title: "headline" } }],
-    plugins: [{ target: { builtin: "mail" }, recordType: "message", title: "New job", map: { title: "/headline" } }],
+    flow: {
+      block: { unattended: true, accepts: [{ type: "conversation", map: { title: "headline" } }], returns: [{ type: "record", fields: { url: "/url", name: "/title" } }] },
+      buttons: [{ id: "job-from-mail", on: { builtin: "mail", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
+    },
     run: ({ title, customer }, ctx) => {
       const id = String(jobs.size + 1)
       const record: Job = { id, title, status: "open", customer: customer ?? "", owner: ctx.person.id, version: 1 }
       jobs.set(id, record)
-      return { records: [{ entity: job, record }], data: { id, source: ctx.source } }
+      return { records: [{ entity: job, record }], data: { id, url: ctx.url(job, record), title, flow: ctx.flow } }
     },
   })
   const pings: unknown[] = []
@@ -122,7 +124,7 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     badges: [open],
     widgets: [tile],
     agents: [helper],
-    notifications: { "job.assigned": { title: "A job was assigned to you" } },
+    notifications: { "job.assigned": { title: "A job was assigned to you", trigger: { recordType: "job", filters: [{ field: "/customer", title: { en: "Customer", it: "Cliente" }, kind: "text" }] } } },
     sessionTransfer: { link: options.link ?? false },
   })
   const signIn = devSignIn(app, { issuer: ORIGIN, people: [{ id: "ada", name: "Ada" }, { id: "bob", name: "Bob" }], code: "CODE1234" })
@@ -143,7 +145,7 @@ describe("web-map", () => {
     const c = testClient(served, { token: await signIn.dev.token({ person: "ada" }) })
     const d = await c.discover()
     assert.deepEqual(d.capabilities.extensions?.["com.clegra/web-map"], { revision: "0.2", origin: ORIGIN })
-    assert.deepEqual(d.capabilities.extensions?.["com.clegra/app-share"], { revision: "0.1" })
+    assert.deepEqual(d.capabilities.extensions?.["com.clegra/flows"], { revision: "0.1" })
     assert.ok(d.capabilities.extensions?.["io.modelcontextprotocol/events"])
     assert.ok(d.capabilities.extensions?.["io.modelcontextprotocol/skills"])
   })
@@ -177,7 +179,7 @@ describe("web-map", () => {
     const t = templates.find((x) => x.name === "job")!
     assert.equal(t.uriTemplate, `${ORIGIN}/jobs/{id}`)
     assert.deepEqual((t._meta?.["com.clegra/web-map"] as { record: unknown }).record, { entity: "job", get: "job.get", list: "job.list", card: { title: "title", subtitle: "customer", status: "status" } })
-    assert.deepEqual(t._meta?.["com.clegra/app-share"], { shareAs: [{ type: "contact", fields: { name: "/customer" } }] })
+    assert.deepEqual(t._meta?.["com.clegra/flows"], { contents: [{ type: "contact", fields: { name: "/customer" } }] })
     const viaMcp = await c.readJson(`${ORIGIN}/jobs/1`)
     const viaWeb = await served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { authorization: `Bearer ${token}` } }))
     assert.equal(viaWeb.status, 200)
@@ -552,17 +554,40 @@ describe("session transfer", () => {
   })
 })
 
-describe("app-share, agents, events", () => {
-  test("accepts and plugins are declared on the tool; the source of a share reaches the handler", async () => {
+describe("flows, agents, events", () => {
+  test("a block and its buttons are declared on the tool, its inputs titled in the person's language", async () => {
     const f = fixture()
     const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }), language: "it" })
     const create = (await c.listTools()).find((t) => t.name === "job.create")!
-    const share = create._meta?.["com.clegra/app-share"] as { accepts: { title: string }[]; plugins: unknown[] }
-    assert.equal(share.accepts[0]!.title, "Nuovo lavoro")
-    assert.equal(share.plugins.length, 1)
+    assert.deepEqual(create._meta?.["com.clegra/flows"], {
+      block: { title: "Nuovo lavoro", unattended: true, accepts: [{ type: "conversation", map: { title: "headline" } }], returns: [{ type: "record", fields: { url: "/url", name: "/title" } }] },
+      buttons: [{ id: "job-from-mail", title: "Nuovo lavoro", on: { builtin: "mail", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
+    })
+    const props = create.inputSchema.properties as Record<string, Record<string, unknown>>
     assert.equal(create.inputSchema.additionalProperties, false)
-    const r = await c.call("job.create", { title: "From a mail" }, { _meta: { "com.clegra/app-share": { source: { builtin: "mail" } } } })
-    assert.deepEqual((r.structuredContent as { source: unknown }).source, { builtin: "mail" })
+    assert.equal(props.title!.title, "Titolo")
+    assert.equal(props.title!.label, undefined, "the label is served as the title, not as itself")
+    assert.equal(props.customer!.title, "Customer")
+    const en = (await testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }), language: "en" }).listTools()).find((t) => t.name === "job.create")!
+    assert.equal((en.inputSchema.properties as Record<string, Record<string, unknown>>).title!.title, "Title")
+  })
+
+  test("a flow's call reaches the handler as ctx.flow; any other call has none (FLW-23)", async () => {
+    const f = fixture()
+    const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }) })
+    const flow = { run: "r1", step: "s1", attempt: 2, attended: true, source: { builtin: "mail" } }
+    const r = await c.call("job.create", { title: "From a mail" }, { _meta: { "com.clegra/flows": flow } })
+    assert.deepEqual((r.structuredContent as { flow: unknown }).flow, flow)
+    const plain = await c.call("job.create", { title: "By hand" })
+    assert.equal((plain.structuredContent as { flow: unknown }).flow, null)
+  })
+
+  test("a notification type with a trigger is listed with it on the event type", async () => {
+    const f = fixture()
+    const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }), language: "it" })
+    const list = await c.rpc("events/list")
+    const note = (list.result?.events as { name: string; _meta?: Record<string, unknown> }[]).find((e) => e.name === "com.clegra.app.notification")!
+    assert.deepEqual(note._meta?.["com.clegra/flows"], { triggers: [{ type: "job.assigned", title: "A job was assigned to you", recordType: "job", filters: [{ field: "/customer", title: "Cliente", kind: "text" }] }] })
   })
 
   test("agents are skills with agent.json; the approval digest changes when a tool changes", async () => {
@@ -603,9 +628,30 @@ describe("defineApp", () => {
     const t = defineTool({ name: "x.get", title: "X", description: "X", input: z.object({ id: z.string() }), annotations: { readOnly: true }, entity: e, on: "record", page: p, run: () => ({}) })
     assert.throws(() => defineApp({ name: "xx", title: "X", description: "X", version: "1", entities: [e], tools: [t], pages: [p] }), /MAP-2/)
   })
-  test("a share receiver needs a closed input (SHR-3)", () => {
-    const t = defineTool({ name: "x.new", title: "X", description: "X", input: z.object({ t: z.string() }), annotations: { readOnly: false, destructive: false }, accepts: [{ type: "text", title: "X", map: { t: "text" } }], run: () => ({}) })
-    assert.throws(() => defineApp({ name: "xx", title: "X", description: "X", version: "1", tools: [t] }), /SHR-3/)
+  const block = (input: z.ZodObject, flow: Parameters<typeof defineTool>[0]["flow"]) => defineTool({ name: "x.new", title: "X", description: "X", input, annotations: { readOnly: false, destructive: false }, flow, run: () => ({}) })
+  const app = (t: ReturnType<typeof defineTool>) => () => defineApp({ name: "xx", title: "X", description: "X", version: "1", tools: [t] })
+  test("a block needs a closed input (FLW-20)", () => {
+    assert.throws(app(block(z.object({ t: z.string().meta({ title: "T" }) }), { block: {} })), /FLW-20.*not closed/)
+  })
+  test("a block needs every input titled, nested ones too (FLW-20)", () => {
+    assert.throws(app(block(z.strictObject({ t: z.string() }), { block: {} })), /FLW-20.*t: no title/)
+    const lines = z.array(z.strictObject({ q: z.number() })).meta({ title: "Lines" })
+    assert.throws(app(block(z.strictObject({ lines }), { block: {} })), /lines\[\]\.q: no title/)
+    const ok = z.array(z.strictObject({ q: z.number().meta({ label: { en: "Quantity", it: "Quantità" } }) })).meta({ title: "Lines" })
+    assert.doesNotThrow(app(block(z.strictObject({ lines: ok }), { block: {} })))
+  })
+  test("maps name inputs and standard fields; buttons are well formed", () => {
+    const input = z.strictObject({ t: z.string().meta({ title: "T" }) })
+    assert.throws(app(block(input, { block: { accepts: [{ type: "text", map: { nope: "text" } }] } })), /"nope" is not an input/)
+    assert.throws(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "subject" } }] } })), /not a standard field of conversation/)
+    assert.throws(app(block(input, { block: { returns: [{ type: "record", fields: { url: "url" } }] } })), /JSON Pointer/)
+    assert.throws(app(block(input, { buttons: [{ id: "b", on: { builtin: "mail", content: "conversation" }, prepare: "map" }] })), /needs flow\.block\.accepts for conversation/)
+    assert.throws(app(block(input, { buttons: [{ id: "b", on: { url: "https://jobs.example.com/mcp", recordType: "job" }, prepare: "map" }] })), /needs its map/)
+    assert.throws(app(block(input, { block: { accepts: [{ type: "text", map: { t: "text" } }] }, buttons: [{ id: "b", on: { content: "text" }, prepare: "map", hint: "x" }] })), /hint is for prepare "clegra"/)
+    assert.doesNotThrow(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "sender.email" } }] }, buttons: [{ id: "b", on: { builtin: "mail", content: "conversation" }, prepare: "map", urlInput: "t" }] })))
+  })
+  test("a trigger names one of the app's entities", () => {
+    assert.throws(() => defineApp({ name: "xx", title: "X", description: "X", version: "1", notifications: { "x.new": { title: "New", trigger: { recordType: "nope" } } } }), /recordType "nope"/)
   })
   test("a schedule more often than hourly is refused (AGT-8)", () => {
     const t = defineTool({ name: "x.list", title: "X", description: "X", input: z.object({}), annotations: { readOnly: true }, run: () => ({}) })

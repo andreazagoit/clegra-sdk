@@ -3,6 +3,7 @@ import { base64, randomToken } from "./crypto"
 import type { Grant } from "./define"
 import { isProduction } from "./env"
 import { localize, type Label } from "./labels"
+import { FLOWS } from "./flows"
 import { hostLookup } from "./platform"
 import type { Store } from "./store"
 
@@ -74,13 +75,15 @@ export class Events {
   readonly #origin: () => string
   readonly #types: ReadonlySet<string>
   readonly #locale: string
+  readonly #notificationMeta: (locale: string) => Record<string, unknown> | null
 
-  constructor(input: { store: Store; fetch?: typeof fetch; origin: () => string; types: string[]; locale: string }) {
+  constructor(input: { store: Store; fetch?: typeof fetch; origin: () => string; types: string[]; locale: string; notificationMeta?: (locale: string) => Record<string, unknown> | null }) {
     this.#store = input.store
     this.#fetch = input.fetch ?? ((...a) => fetch(...a))
     this.#origin = input.origin
     this.#types = new Set(input.types)
     this.#locale = input.locale
+    this.#notificationMeta = input.notificationMeta ?? (() => null)
   }
 
   async #checkCallback(raw: string): Promise<URL> {
@@ -101,7 +104,11 @@ export class Events {
 
   /** The Events extension's methods, answered for one grant. */
   async handle(method: string, params: Record<string, unknown>, grant: Grant, locale: string): Promise<unknown> {
-    if (method === "events/list") return { events: EVENT_TYPES }
+    if (method === "events/list") {
+      // Flows: the notification type carries the triggers a flow can start on, in the caller's language.
+      const flows = this.#notificationMeta(locale)
+      return { events: flows ? EVENT_TYPES.map((e) => (e.name === NOTIFICATION_EVENT ? { ...e, _meta: { [FLOWS]: flows } } : e)) : EVENT_TYPES }
+    }
     if (method === "events/subscribe") {
       const name = String(params.name ?? "")
       if (!EVENT_TYPES.some((e) => e.name === name)) throw new EventError(-32602, `unknown event type "${name}"`)

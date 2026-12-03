@@ -10,6 +10,7 @@ import type { BadgeHandle, Context, EntityHandle, Grant, ToolHandle, ToolResult,
 import { isProduction, env } from "./env"
 import { EventError, Events, EVENTS_EXTENSION } from "./events"
 import { localize } from "./labels"
+import { declaresFlows, FLOWS, FLOWS_REVISION, flowCallOf, labelledSchema, toolFlowMeta, triggersMeta } from "./flows"
 import { renderList, renderRecord } from "./generated"
 import { boundTool, hasModeScope, linkTool, MARKER, modeScope, REVISION, SESSION_PATH, sessionOutput, SessionTransfer, type PageSession } from "./session"
 import type { SignIn } from "./signin/module"
@@ -18,8 +19,7 @@ import { expand, match, pathVars } from "./template"
 
 export const WEB_MAP = "com.clegra/web-map"
 export const WEB_MAP_REVISION = "0.2"
-export const APP_SHARE = "com.clegra/app-share"
-export const APP_SHARE_REVISION = "0.1"
+export { FLOWS, FLOWS_REVISION } from "./flows"
 export const PAGES_URI = "webmap://pages"
 export const badgeUri = (name: string) => `webmap://badges/${name}`
 export const widgetUri = (name: string) => `webmap://widgets/${name}`
@@ -193,7 +193,7 @@ export function serve(app: App, options: ServeOptions): ServedApp {
   const log = new AccessLog(store, options.audit, options.auditDays ?? 90)
   const confirmations = new Confirmations({ store, log, revocations, origin: () => originOf(), waitMs: options.confirmWaitMs ?? 25_000 })
   const transfer = new SessionTransfer({ store, log, revocations, origin: () => originOf(), clientOrigins: () => clientOrigins, sessions: auth.sessions, locale: app.locale })
-  const events = new Events({ store, fetch: options.events?.fetch, origin: () => originOf(), types: Object.keys(app.config.notifications ?? {}), locale: app.locale })
+  const events = new Events({ store, fetch: options.events?.fetch, origin: () => originOf(), types: Object.keys(app.config.notifications ?? {}), locale: app.locale, notificationMeta: (locale) => triggersMeta(app.config.notifications ?? {}, locale, app.locale) })
   let revoking = false
   revocations.onRevoke(async (grant) => {
     await events.cancelGrant(grant)
@@ -210,18 +210,18 @@ export function serve(app: App, options: ServeOptions): ServedApp {
   const catalog: Promise<SkillCatalog> | null = agentCatalog(app)
   let loadedCatalog: SkillCatalog | null = null
   const linkMode = Boolean(app.config.sessionTransfer?.link)
-  const shares = [...app.tools.values()].some((t) => t.config.accepts?.length || t.config.plugins?.length) || [...app.entities.values()].some((e) => e.config.shareAs?.length)
+  const flows = declaresFlows(app.tools.values(), app.entities.values(), app.config.notifications)
   const notifications = Object.keys(app.config.notifications ?? {}).length > 0
 
   const urlOf = (entity: EntityHandle, record: Record<string, unknown>, origin = originOf()) => origin + expand(entity.config.path, Object.fromEntries(pathVars(entity.config.path).map((v) => [v, record[v]])))
   const changedUri = (w: string | BadgeHandle | WidgetHandle) => (typeof w === "string" ? w : w.kind === "badge" ? badgeUri(w.name) : widgetUri(w.name))
 
-  const context = (grant: Grant, locale: string, origin: string, changed: Set<string>, source: Context["source"] = null): Context => ({
+  const context = (grant: Grant, locale: string, origin: string, changed: Set<string>, flow: Context["flow"] = null): Context => ({
     person: grant.person,
     grant,
     locale,
     origin,
-    source,
+    flow,
     t: (label) => localize(label, locale, app.locale),
     has: (scope) => grantHas(grant, scope),
     url: (entity, record) => urlOf(entity, record, origin),
@@ -282,7 +282,7 @@ export function serve(app: App, options: ServeOptions): ServedApp {
     const t = (l: import("./labels").Label | undefined) => localize(l, locale, app.locale)
     const ctxBase = context(grant, locale, origin, new Set())
     const extensions: Record<string, Record<string, unknown>> = { [WEB_MAP]: { revision: WEB_MAP_REVISION, origin } }
-    if (shares) extensions[APP_SHARE] = { revision: APP_SHARE_REVISION }
+    if (flows) extensions[FLOWS] = { revision: FLOWS_REVISION }
     if (notifications) extensions[EVENTS_EXTENSION] = { delivery: ["webhook"] }
     const server = new McpServer(
       { name: app.name, version: app.config.version, title: t(app.config.title), description: t(app.config.description), ...(app.config.icons?.length ? { icons: app.config.icons } : {}) },
@@ -298,17 +298,17 @@ export function serve(app: App, options: ServeOptions): ServedApp {
       const c = tool.config
       const a = c.annotations
       const mapMeta = c.entity || c.page ? { entity: c.entity?.name, on: c.on ?? "collection", ...(c.on === "record" ? { recordArg: c.recordArg ?? "id" } : {}), ...(pageOf(tool) ? { page: pageOf(tool) } : {}) } : null
-      const shareMeta = c.accepts?.length || c.plugins?.length ? { ...(c.accepts?.length ? { accepts: c.accepts.map((x) => ({ ...x, title: t(x.title) })) } : {}), ...(c.plugins?.length ? { plugins: c.plugins.map((x) => ({ ...x, title: t(x.title) })) } : {}) } : null
+      const flowMeta = toolFlowMeta(c, t)
       // `_meta.ui`: hidden from models (`visibility`), and the A2UI template its results are drawn with (./a2ui.ts).
       const ui = { ...(c.visibility === "app" ? { visibility: ["app"] } : {}), ...(c.a2ui ? { resourceUri: a2uiTemplateUri(c.a2ui), mimeType: A2UI_MIME_TYPE } : {}) }
-      const meta: Record<string, unknown> = { ...(mapMeta ? { [WEB_MAP]: mapMeta } : {}), ...(shareMeta ? { [APP_SHARE]: shareMeta } : {}), ...(Object.keys(ui).length ? { ui } : {}) }
+      const meta: Record<string, unknown> = { ...(mapMeta ? { [WEB_MAP]: mapMeta } : {}), ...(flowMeta ? { [FLOWS]: flowMeta } : {}), ...(Object.keys(ui).length ? { ui } : {}) }
       const scope = scopeOf(tool)
       register(
         tool.name,
         {
           title: t(c.title),
           description: t(c.description),
-          inputSchema: c.input,
+          inputSchema: labelledSchema(c.input, locale, app.locale),
           ...(c.output ? { outputSchema: c.output } : {}),
           annotations: a.readOnly
             ? { title: t(c.title), readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: a.openWorld ?? false }
@@ -318,8 +318,8 @@ export function serve(app: App, options: ServeOptions): ServedApp {
         },
         async (args, mctx) => {
           const changed = new Set<string>()
-          const shareSource = ((mctx.mcpReq._meta as Record<string, unknown> | undefined)?.[APP_SHARE] as { source?: Context["source"] } | undefined)?.source ?? null
-          const ctx = context(grant, locale, origin, changed, shareSource)
+          const flowCall = flowCallOf(mctx.mcpReq._meta)
+          const ctx = context(grant, locale, origin, changed, flowCall)
           let recordUrl: string | undefined
           try {
             if (c.allow && !(await c.allow(ctx))) throw new AppError("permission_denied", `You may not use ${t(c.title)}`)
@@ -411,7 +411,7 @@ export function serve(app: App, options: ServeOptions): ServedApp {
       const get = tools.find((x) => x.config.on === "record")
       const list = tools.find((x) => (x.config.on ?? "collection") === "collection")
       const record = { entity: e.name, ...(get ? { get: get.name } : {}), ...(list ? { list: list.name } : {}), card: c.card }
-      const meta: Record<string, unknown> = { [WEB_MAP]: { record }, ...(c.shareAs?.length ? { [APP_SHARE]: { shareAs: c.shareAs } } : {}) }
+      const meta: Record<string, unknown> = { [WEB_MAP]: { record }, ...(c.contents?.length ? { [FLOWS]: { contents: c.contents } } : {}) }
       server.registerResource(
         e.name,
         new ResourceTemplate(origin + c.path, { list: undefined }),

@@ -43,7 +43,7 @@ function fixture(options: { link?: boolean; mcp?: ServeOptions["mcp"]; origin?: 
     confirm: { message: (_i, _c, r) => `Send the report of ${r.title}?` },
     run: () => ({ data: { sent: ++sent } }),
   })
-  const create = defineTool({ name: "job.create", title: "New job", description: "Creates", input: z.strictObject({ title: z.string() }), annotations: { readOnly: false, destructive: false }, entity: job, accepts: [{ type: "message", title: "New job", map: { title: "headline" } }], run: () => ({}) })
+  const create = defineTool({ name: "job.create", title: "New job", description: "Creates", input: z.strictObject({ title: z.string().meta({ title: "Title" }) }), annotations: { readOnly: false, destructive: false }, entity: job, flow: { block: { accepts: [{ type: "conversation", map: { title: "headline" } }] }, buttons: [{ id: "from-mail", on: { builtin: "mail", content: "conversation" }, prepare: "map" }] }, run: () => ({}) })
   const tile = defineWidget({ name: "open-jobs", title: "Open jobs", sizes: ["small"], data: () => ({ title: "Open jobs", value: 1 }) })
   const agent = defineAgent({ name: "triage", description: "Sorts jobs", instructions: "Look.", tools: [listJobs, getJob], starters: ["What is open?"], schedules: [{ name: "m", cron: "0 8 * * 1", starter: 0 }] })
   const app = defineApp({
@@ -80,7 +80,7 @@ describe("clegra check", () => {
     assert.ok(report.checks.some((c) => c.id === "C.link-mode" && c.ok === true))
     assert.ok(report.checks.some((c) => c.id === "agents" && c.ok === true))
     assert.ok(report.checks.some((c) => c.id === "events" && c.ok === true))
-    assert.ok(report.checks.some((c) => c.id === "share" && c.ok === true))
+    assert.ok(report.checks.some((c) => c.id === "flows" && c.ok === true))
     assert.ok(report.checks.some((c) => c.id === "A.record-round-trip" && c.ok === true))
     assert.match(report.checks.find((c) => c.id === "A.irreversible")!.message, /job\.send_report/)
     assert.equal(f.sent(), 0, "the confirmed call never ran")

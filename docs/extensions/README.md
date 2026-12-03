@@ -21,7 +21,7 @@ is and on what they approved.**
 | Kind | Document | What the person gets | Built on / depends on | Offered to |
 |---|---|---|---|---|
 | Extension `com.clegra/web-map` | [web-map](web-map.md) | Results that open the right page; records as live cards at their own web address; the app's navigation, counters and tiles. The map lives inside the MCP server, read after sign-in, per person | MCP `2026-07-28`. Reuses resources and subscriptions, AI Catalog and Server Cards, Web App Manifest, WebMCP | Server Cards and MCP Apps maintainers (no group exists for this) |
-| Extension `com.clegra/app-share` | [app-share](app-share.md) | «Condividi»: share a mail, a record or a file with any connected app that accepts it; and targeted plugins, one app's action inside another app's records («Crea preventivo» on a job) | MCP `2026-07-28`. Starts from Web Share Target, schema.org types and media types. Uses web-map for record types; the confirmation guide | A new interest group, or MCP Apps maintainers |
+| Extension `com.clegra/flows` | [flows](flows.md) | Flows: an app's tools as blocks of a trigger-and-blocks chain; ready-made buttons under an email conversation or on another app's record («Crea preventivo»); an app's notifications as triggers | MCP `2026-07-28`. schema.org types, JSON Schema `title`. Uses web-map for record types, the Events extension for triggers; the confirmation guide | A new interest group, or MCP Apps maintainers |
 | Profile | [session transfer](session-transfer.md) | The app's pages open already signed in inside the client: one sign-in | MCP authorization and one tool in two modes: strong (`create_bound_browser_session`, hidden from models, required `challenge`) and Clerk-compatible (`create_browser_session` with the scope `browser_session`, a one-time link through the model, offered by the app's choice) | Authorization interest group |
 | Profile | [access](access.md) | Grants the person can read, limit and revoke; a log of what agents did | MCP authorization (OAuth 2.1). Defines scope names and error codes | Authorization interest group |
 | Profile | [app agents](app-agents.md) | Ready-made agents an app ships, approved by whoever governs the account | Skills (Beta) and Tasks. Adds tier, approvals, schedules, content-locked approval, isolation | MCP Agents interest group, Skills maintainers |
@@ -42,13 +42,17 @@ is and on what they approved.**
   only the app's name, icon and description. Counters and tiles are ordinary resources kept fresh by
   subscriptions. So the old «app-events» extension is gone: its event types are a note.
 - **Origin proof lives in web-map** (ORG-1). The other documents accept the MCP endpoint's own origin, or an
-  origin proven by web-map when it is declared. Only app-share's plugins on another app's records need that app's
+  origin proven by web-map when it is declared. Only flows' buttons on another app's records need that app's
   web-map record templates.
-- **Sharing first, plugins for depth.** Cross-app actions start from a share sheet: receivers declare the standard
-  content types they accept, and no app needs to know the others. A targeted plugin names one other app (by its
-  MCP server URL, or a built-in part such as Mail by id) for a deep integration. Same rules for both: only the
-  person's click, what passes shown first, provenance kept, the receiver's confirmation applies. Standard action
-  kinds are a «later» note, not normative.
+- **Flows, not a share sheet.** Cross-app work is one concept: a trigger and a chain of blocks the host runs. An
+  app declares its tools as blocks (with the default map from standard content types to its inputs, and what its
+  result gives the next blocks), ready-made buttons that end in a tool (under an email conversation, on another
+  app's record named by its MCP server URL, or on content of a type), what its records are as standard contents,
+  and which of its notifications can start a flow. No app needs to know the others, and apps never call each
+  other; sharing one thing with one app is a one-block flow started by a click. What keeps a flow safe when nobody
+  is there: a person built or turned it on and saw its map; the app says per tool whether it may run unattended;
+  inputs carry titles so people never see the wire; provenance is kept on every call; the app's own confirmation
+  applies. Standard action kinds are a «later» note, not normative.
 - **Session transfer has two modes.** The strong one needs a client that follows the profile; the Clerk-compatible
   one works with any assistant, at a risk the profile states, and each app chooses whether to offer it.
 - **Install and tools of an open page are reused**: Web App Manifest (single pages through `shortcuts`), WebMCP.
@@ -66,9 +70,9 @@ A level is what the conformance check finds, never a claim.
 | **B1. Confirmed actions** | A + the confirmation guide | One table, one confirmation page, the fallback error. Required before listing tools that send, pay, share or delete | Those tools work in any client: by URL elicitation where supported, by link and repeat elsewhere |
 | **B2. Hardened access** | B1 + the access profile | Scopes and step-up, short tokens with rotation, the grants page with revoke, the log. With a hosted identity service, mostly configuration plus the grants page | Standard OAuth: works everywhere |
 | **C. One sign-in** | A + the session-transfer profile (B2 recommended, not required) | One tool per mode offered, one table of codes, the redeem route with its interstitial, a transferred-session flag | Strong mode: nothing, pages show the app's sign-in as today. Clerk-compatible mode, if offered: a link from the assistant |
-| **Add-ons, from A** | app-share; the app-agents profile; the event types note; a Web App Manifest with `shortcuts` | A few `_meta` members; one skill folder; two event types | Ordinary tools; an ordinary skill; ordinary events |
+| **Add-ons, from A** | flows; the app-agents profile; the event types note; a Web App Manifest with `shortcuts` | A few `_meta` members; one skill folder; two event types | Ordinary tools; an ordinary skill; ordinary events |
 
-Share entries and agents whose tools send, pay, share or delete need B1.
+Flow blocks and agents whose tools send, pay, share or delete need B1.
 
 ## What works today
 
@@ -87,7 +91,7 @@ decides.
 | Session transfer, strong mode (`create_bound_browser_session`, required `challenge`) | no (needs a conforming client) | no | no |
 | Session transfer, Clerk-compatible mode (`create_browser_session`, link through the model) | expected to work, not verified | expected to work, not verified | yes: it is an ordinary tool |
 | Web map: pages, navigation, cards, counters, tiles | no | no | no |
-| App share and plugins | no | no | no |
+| Flows: blocks, buttons, triggers | no | no | no |
 | Skills served over MCP (agents as ordinary skills) | not verified | not verified | where the Skills extension is supported |
 | Events (the two event types) | not verified | not verified | where the Events extension is supported |
 
@@ -112,7 +116,7 @@ Final).
 | Document | Group to approach | Sponsor | State |
 |---|---|---|---|
 | web-map | none exists; Server Cards and MCP Apps maintainers | none yet | phase 1 |
-| app-share | none exists; MCP Apps maintainers, or a new interest group | none yet | phase 1 |
+| flows | none exists; MCP Apps maintainers, or a new interest group | none yet | phase 1 |
 | session transfer, access, confirmation | Authorization interest group | none yet | to present as profile, profile and guide |
 | app agents | MCP Agents interest group; Skills maintainers | none yet | to present as a profile |
 | event types | Tasks and Events working group | none yet | to present as a registry note |
@@ -124,13 +128,13 @@ second. Still missing: named maintainers, an implementation in an official MCP S
 
 The SDK implements every document: an app defined with `defineApp` is served by `serve` as an MCP server on revision
 `2026-07-28` (the official `@modelcontextprotocol/server` package), with truthful core annotations, the web map
-(records as resources at their web URLs, `webmap://pages`, badges and widgets), app-share declarations, session
+(records as resources at their web URLs, `webmap://pages`, badges and widgets), flows declarations, session
 transfer in both modes, the confirmation flow, the access scopes, agents as skills and the two event types. The
 `check` command of the CLI computes the adoption levels above against a running app: `npx @clegra/sdk check <url>`.
 
 ## Rule prefixes
 
-`ORG`, `MAP`, `REC`, `PAGE` → web-map · `SHR`, `PLG` → app share · `SES` → session transfer · `ACC` → access ·
+`ORG`, `MAP`, `REC`, `PAGE` → web-map · `FLW` → flows · `SES` → session transfer · `ACC` → access ·
 `AGT` → app agents · `ACT`, `CNF` → confirmation guide · `EVT` → event types note.
 
 ## Common to all

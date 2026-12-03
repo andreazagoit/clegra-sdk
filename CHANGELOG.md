@@ -4,6 +4,24 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## 0.4.0-next.10 (2026-12-03)
+
+- Flows (`com.clegra/flows` 0.1, docs/extensions/flows.md) replace app-share (`com.clegra/app-share`), which is
+  removed with no alias: an app's tool is a **block** of a host's flows and carries its ready-made **buttons**.
+  `defineTool({ flow: { block: { title?, icon?, unattended?, accepts?, returns? }, buttons?: [{ id, title?, on,
+  prepare: "map" | "clegra", map?, hint?, confirm?, urlInput? }] } })` in place of `accepts` and `plugins`;
+  `defineEntity({ contents })` in place of `shareAs`; `ctx.flow` (`{ run, step, attempt, attended, source } | null`,
+  from the call's `_meta["com.clegra/flows"]`, FLW-23) in place of `ctx.source`; a notification type's
+  `trigger: { recordType, filters? }` lists it as a flow trigger on the notification event type of `events/list`.
+  A new standard content type, `conversation` (an email thread). `defineApp` checks FLW-20 (a block's input closed,
+  nested objects too, and every property titled), the maps (keys are inputs, values standard fields; `returns` and
+  record maps JSON Pointers; `urlInput` an input), the buttons and the triggers' record types. An input's title is
+  zod's `.meta({ title })`, or `.meta({ label: { en, it } })`, served as `title` in the caller's language. The
+  `check` command reports «flows» in place of «share». Exports: `FLOWS`, `FLOWS_REVISION` and the types
+  `ContentType`, `FlowAccept`, `FlowBlock`, `FlowButton`, `FlowButtonSource`, `FlowCall`, `FlowReturn`, `ToolFlow`,
+  `RecordContents`, `NotificationType`, `TriggerFilter` in place of `APP_SHARE`, `APP_SHARE_REVISION`, `Accept`,
+  `Plugin`, `ShareAs`, `ShareType`.
+
 ## 0.4.0-next.9 (2026-12-03)
 
 - The client's keys reach a framed page (web-map PAGE-8): `connectHost()` from the new browser entry

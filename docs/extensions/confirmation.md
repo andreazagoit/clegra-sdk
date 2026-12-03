@@ -92,7 +92,7 @@ here is proposed as more than practice.
   pending requests. This is the case SEP-2848 addresses; what this guide would add to it is who approves: the
   person, on the app's page.
 - **CNF-10 No surface goes around it.** A call that starts from an MCP Apps view, an A2UI surface, a tile, a
-  share or plugin entry ([app-share](app-share.md)), an agent or a schedule is the same `tools/call` and is confirmed the same way. On a page opened in a
+  flow's block or button ([flows](flows.md)), an agent or a schedule is the same `tools/call` and is confirmed the same way. On a page opened in a
   browser, ACT-2 tools are not offered through WebMCP at all: a click there does not prove a person, since an
   agent that drives the page produces the same click. An app that wants them there confirms with a check of
   presence (WebAuthn with user verification, or fresh authentication).

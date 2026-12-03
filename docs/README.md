@@ -19,7 +19,7 @@ Three ideas carry it:
 |---|---|
 | [extensions/README.md](extensions/README.md) | The index: kinds of document, adoption levels A, B1, B2, C, what works today |
 | [web-map](extensions/web-map.md) | `com.clegra/web-map`: tools, records and pages joined; badges, tiles, Server Card |
-| [app-share](extensions/app-share.md) | `com.clegra/app-share`: «Condividi» (share) between apps, and targeted plugins |
+| [flows](extensions/flows.md) | `com.clegra/flows`: tools as blocks of flows, buttons on an email or a record («Crea preventivo»), triggers on an app's events |
 | [session-transfer](extensions/session-transfer.md) | The app's pages opened already signed in: strong and Clerk-compatible modes |
 | [access](extensions/access.md) | Scopes, grants, revocation, the log, error codes |
 | [app-agents](extensions/app-agents.md) | Ready-made agents shipped as skills |

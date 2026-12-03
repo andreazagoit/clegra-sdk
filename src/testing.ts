@@ -21,7 +21,7 @@ export type TestClientOptions = {
   token: string | (() => string | Promise<string>)
   /** Declare URL-mode elicitation (default true). */
   elicitation?: boolean
-  /** Extensions the client declares, default web-map and app-share. */
+  /** Extensions the client declares, default web-map and flows. */
   extensions?: Record<string, Record<string, unknown>>
   /** `io.modelcontextprotocol/acceptLanguage`. */
   language?: string
@@ -39,7 +39,7 @@ export function testClient(served: ServedApp, options: TestClientOptions) {
     "io.modelcontextprotocol/clientInfo": { name: "clegra-test", version: "1.0.0" },
     "io.modelcontextprotocol/clientCapabilities": {
       ...(options.elicitation === false ? {} : { elicitation: { url: {} } }),
-      extensions: options.extensions ?? { "com.clegra/web-map": { revision: "0.2" }, "com.clegra/app-share": { revision: "0.1" } },
+      extensions: options.extensions ?? { "com.clegra/web-map": { revision: "0.2" }, "com.clegra/flows": { revision: "0.1" } },
     },
     ...(options.language ? { "io.modelcontextprotocol/acceptLanguage": options.language } : {}),
   })

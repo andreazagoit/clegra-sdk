@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import type { AgentHandle, AppConfig, BadgeHandle, EntityHandle, PageHandle, ToolHandle, WidgetHandle } from "./define"
 import { templatesOf } from "./a2ui"
+import { checkContents, checkToolFlow, checkTriggers } from "./flows"
 import { pathVars, templateProblem, templateVars } from "./template"
 
 /** An app, checked and ready to serve. Pure: nothing is served until `serve(app, …)`. */
@@ -25,17 +26,6 @@ const THING_NAME = /^[a-z][a-z0-9_-]{0,63}$/
 
 /** Names reserved by the session-transfer profile. */
 const SESSION_TOOLS = ["create_bound_browser_session", "create_browser_session"] as const
-
-const SHARE_FIELDS: Record<string, string[]> = {
-  text: ["text"],
-  link: ["url", "name"],
-  file: ["file"],
-  message: ["headline", "text", "sender", "sender.name", "sender.email", "recipient", "dateSent", "url"],
-  contact: ["name", "email", "telephone", "vatID", "address", "url"],
-  event: ["name", "startDate", "endDate", "location", "description", "attendee", "url"],
-  document: ["name", "text", "file", "url"],
-  record: ["url", "name", "recordType", "origin"],
-}
 
 /** The JSON Schema of a zod object as the tool lists it. */
 function jsonSchemaOf(schema: z.ZodObject): Record<string, unknown> {
@@ -81,14 +71,9 @@ export function defineApp(config: AppConfig): App {
     if (templateVars(c.path).length !== vars.length) throw new Error(`${where}: path "${c.path}": a record's URL has no query expressions`)
     for (const v of vars) if (!keys.includes(v)) throw new Error(`${where}: path variable {${v}} is not a field of the schema`)
     for (const [role, field] of Object.entries(c.card)) if (field !== undefined && !keys.includes(field)) throw new Error(`${where}: card.${role} "${field}" is not a field of the schema`)
-    for (const s of c.shareAs ?? []) {
-      if (!SHARE_FIELDS[s.type]) throw new Error(`${where}: shareAs type "${s.type}" is not a standard content type`)
-      for (const [field, pointer] of Object.entries(s.fields)) {
-        if (!SHARE_FIELDS[s.type]!.includes(field)) throw new Error(`${where}: shareAs ${s.type}: "${field}" is not a standard field of ${s.type}`)
-        if (!pointer.startsWith("/")) throw new Error(`${where}: shareAs ${s.type}.${field}: "${pointer}" must be a JSON Pointer (/a/b)`)
-      }
-    }
+    checkContents(where, c.contents)
   }
+  checkTriggers(config.notifications, entities)
 
   for (const p of pages.values()) {
     const c = p.config
@@ -120,24 +105,7 @@ export function defineApp(config: AppConfig): App {
         if (!props.includes(v) && !recordVars.includes(v)) throw new Error(`${where}: its page's variable {${v}} is neither an input nor a variable of the record's URL (web-map MAP-2)`)
       }
     }
-    if (c.accepts?.length || c.plugins?.length) {
-      if (schema.additionalProperties !== false) throw new Error(`${where}: a tool that accepts shared content has a closed input (z.strictObject: app-share SHR-3)`)
-      for (const a of c.accepts ?? []) {
-        if (!SHARE_FIELDS[a.type]) throw new Error(`${where}: accepts type "${a.type}" is not a standard content type`)
-        for (const [input, field] of Object.entries(a.map)) {
-          if (!props.includes(input)) throw new Error(`${where}: accepts ${a.type}: "${input}" is not an input of the tool (SHR-3)`)
-          if (!SHARE_FIELDS[a.type]!.includes(field)) throw new Error(`${where}: accepts ${a.type}: "${field}" is not a standard field of ${a.type}`)
-        }
-      }
-      for (const pl of c.plugins ?? []) {
-        if ("url" in pl.target && !/^https:\/\//.test(pl.target.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(pl.target.url)) throw new Error(`${where}: plugin target "${pl.target.url}" must be an https MCP endpoint URL`)
-        for (const [input, pointer] of Object.entries(pl.map)) {
-          if (!props.includes(input)) throw new Error(`${where}: plugin on ${pl.recordType}: "${input}" is not an input of the tool (SHR-3)`)
-          if (!pointer.startsWith("/")) throw new Error(`${where}: plugin on ${pl.recordType}: "${pointer}" must be a JSON Pointer`)
-        }
-        if (pl.urlArg && !props.includes(pl.urlArg)) throw new Error(`${where}: plugin urlArg "${pl.urlArg}" is not an input of the tool`)
-      }
-    }
+    if (c.flow) checkToolFlow(where, c, schema, c.output ? (z.toJSONSchema(c.output, { io: "output", unrepresentable: "any" }) as Record<string, unknown>) : null)
   }
 
   // A2UI templates (./a2ui.ts): one per name across the tools.

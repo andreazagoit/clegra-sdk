@@ -1,7 +1,7 @@
 /**
  * `clegra check`: the conformance check of a running app against the extensions (docs/extensions). A level is what
  * this check finds, never a claim: A (web map), B1 (confirmed actions), B2 (hardened access), C (one sign-in), and the
- * add-ons (app-share, app agents, event types). It speaks MCP 2026-07-28 over plain HTTP with the tokens it is given,
+ * add-ons (flows, app agents, event types). It speaks MCP 2026-07-28 over plain HTTP with the tokens it is given,
  * and never changes anything: it confirms nothing, runs no confirmed call and completes no session transfer.
  */
 
@@ -44,7 +44,7 @@ export type CheckOptions = {
 
 const PROTOCOL = "2026-07-28"
 const WEB_MAP = "com.clegra/web-map"
-const APP_SHARE = "com.clegra/app-share"
+const FLOWS = "com.clegra/flows"
 const SESSION = "com.clegra/session-transfer"
 const SKILLS = "io.modelcontextprotocol/skills"
 const EVENTS = "io.modelcontextprotocol/events"
@@ -127,7 +127,7 @@ export async function checkApp(options: CheckOptions): Promise<Report> {
         _meta: {
           "io.modelcontextprotocol/protocolVersion": PROTOCOL,
           "io.modelcontextprotocol/clientInfo": { name: "clegra-check", version: "1.0.0" },
-          "io.modelcontextprotocol/clientCapabilities": { ...(o.elicitation === false ? {} : { elicitation: { url: {} } }), extensions: { [WEB_MAP]: { revision: "0.2" }, [APP_SHARE]: { revision: "0.1" }, [SKILLS]: {}, [EVENTS]: {} } },
+          "io.modelcontextprotocol/clientCapabilities": { ...(o.elicitation === false ? {} : { elicitation: { url: {} } }), extensions: { [WEB_MAP]: { revision: "0.2" }, [FLOWS]: { revision: "0.1" }, [SKILLS]: {}, [EVENTS]: {} } },
           ...(extra ?? {}),
         },
       },
@@ -472,19 +472,45 @@ export async function checkApp(options: CheckOptions): Promise<Report> {
 
   // ---------------------------------------------------------------- add-ons
   {
-    const sharing = tools.filter((t) => isObj(t._meta?.[APP_SHARE]))
+    // Flows: each block has a closed input with every property titled (FLW-20); maps name inputs; buttons are well formed.
+    const blocks = tools.filter((t) => isObj(t._meta?.[FLOWS]))
     const problems: string[] = []
-    for (const t of sharing) {
-      const s = t._meta![APP_SHARE] as Json
-      if (t.inputSchema?.additionalProperties !== false) problems.push(`${t.name}: its input is not closed (SHR-3)`)
+    const untitled = (schema: Json, path: string, own: boolean): string[] => {
+      const branches = ["anyOf", "oneOf", "allOf"].flatMap((k) => (Array.isArray(schema[k]) ? (schema[k] as unknown[]) : [])).filter(isObj)
+      const hasTitle = (n: Json) => typeof n.title === "string" && n.title.trim() !== ""
+      const out = own && !hasTitle(schema) && !branches.some(hasTitle) ? [`${path}: no title`] : []
+      for (const n of [schema, ...branches]) {
+        if (isObj(n.properties)) {
+          if (n.additionalProperties !== false) out.push(`${path || "the input"}: not closed`)
+          for (const [k, v] of Object.entries(n.properties)) if (isObj(v)) out.push(...untitled(v, path ? `${path}.${k}` : k, true))
+        }
+        if (isObj(n.items)) out.push(...untitled(n.items, `${path}[]`, false))
+      }
+      return out
+    }
+    for (const t of blocks) {
+      const f = t._meta![FLOWS] as Json
+      if (t.inputSchema?.additionalProperties !== false) problems.push(`${t.name}: its input is not closed (FLW-20)`)
+      for (const p of untitled(t.inputSchema ?? {}, "", false)) problems.push(`${t.name}: ${p} (FLW-20)`)
       const props = propsOf(t)
-      for (const entry of [...(Array.isArray(s.accepts) ? s.accepts : []), ...(Array.isArray(s.plugins) ? s.plugins : [])].filter(isObj)) {
-        for (const input of Object.keys(isObj(entry.map) ? entry.map : {})) if (!props.includes(input)) problems.push(`${t.name}: map names "${input}", not an input`)
-        if (typeof entry.urlArg === "string" && !props.includes(entry.urlArg)) problems.push(`${t.name}: urlArg "${entry.urlArg}" is not an input`)
+      const block = isObj(f.block) ? f.block : null
+      if (!block || typeof block.title !== "string" || !block.title) problems.push(`${t.name}: block.title missing`)
+      for (const a of (block && Array.isArray(block.accepts) ? block.accepts : []).filter(isObj)) {
+        for (const input of Object.keys(isObj(a.map) ? a.map : {})) if (!props.includes(input)) problems.push(`${t.name}: accepts ${String(a.type)} maps "${input}", not an input`)
+      }
+      for (const r of (block && Array.isArray(block.returns) ? block.returns : []).filter(isObj)) {
+        for (const [field, pointer] of Object.entries(isObj(r.fields) ? r.fields : {})) if (typeof pointer !== "string" || !pointer.startsWith("/")) problems.push(`${t.name}: returns ${String(r.type)}.${field} is not a JSON Pointer`)
+      }
+      for (const b of (Array.isArray(f.buttons) ? f.buttons : []).filter(isObj)) {
+        if (typeof b.id !== "string" || typeof b.title !== "string" || !isObj(b.on) || (b.prepare !== "map" && b.prepare !== "clegra")) problems.push(`${t.name}: button ${JSON.stringify(b.id)} needs id, title, on and prepare`)
+        for (const input of Object.keys(isObj(b.map) ? b.map : {})) if (!props.includes(input)) problems.push(`${t.name}: button ${String(b.id)} maps "${input}", not an input`)
+        if (typeof b.urlInput === "string" && !props.includes(b.urlInput)) problems.push(`${t.name}: button ${String(b.id)}: urlInput "${b.urlInput}" is not an input`)
       }
     }
-    if (!sharing.length) add("add-on", "share", "skipped", "no app-share declarations", true)
-    else add("add-on", "share", problems.length === 0, problems.length ? problems.join("; ") : `${sharing.length} tools accept shares or plug into other apps`)
+    if (blocks.length && !extensions?.[FLOWS]) problems.push(`tools declare ${FLOWS} but server/discover does not offer it`)
+    const buttons = blocks.reduce((n, t) => n + (Array.isArray((t._meta![FLOWS] as Json).buttons) ? ((t._meta![FLOWS] as Json).buttons as unknown[]).length : 0), 0)
+    if (!blocks.length) add("add-on", "flows", "skipped", "no flow blocks", true)
+    else add("add-on", "flows", problems.length === 0, problems.length ? problems.join("; ") : `${blocks.length} flow blocks, ${buttons} buttons`)
   }
   if (extensions?.[SKILLS]) {
     await attempt("add-on", "agents", async () => {

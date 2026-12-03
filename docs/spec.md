@@ -37,7 +37,7 @@ const job = defineEntity({
   card: { title: "title", subtitle: "customer", status: "status" },    // REC-4 roles: title, subtitle, status, amount, date
   get: ({ id }, ctx) => jobs.find(ctx.person, id),                     // the record as this person may see it, or null
   list: (query, ctx) => jobs.list(ctx.person, query),                  // optional: { text?, cursor?, limit } → { rows, next? }
-  shareAs: [{ type: "contact", fields: { name: "/customer" } }],       // optional, app-share
+  contents: [{ type: "contact", fields: { name: "/customer" } }],      // optional, flows: the record as standard contents
   ttlMs: 30_000,                                                       // optional, REC-3
 })
 ```
@@ -80,9 +80,14 @@ const completeJob = defineTool({
 - **`confirm`** (ACT-2: tools that send, pay, share, delete for good or change recipients): `{ message(input, ctx,
   record), values?(input, ctx, record) }`. `message` is the summary the person approves, from the app's own data;
   `values` are the resolved values the approval is bound to (CNF-4). A read-only tool cannot have it. See §4.
-- **`accepts`** and **`plugins`** ([app-share](extensions/app-share.md)): `accepts: [{ type, title, icon?, mimeTypes?,
-  map: { input: "standardField" } }]`, `plugins: [{ target: { url } | { builtin }, recordType, title, icon?, map: {
-  input: "/json/pointer" }, urlArg? }]`. A tool with either must have a closed input (`z.strictObject`, SHR-3).
+- **`flow`** ([flows](extensions/flows.md)): the tool as a block of a host's flows, with ready-made buttons.
+  `flow: { block?: { title?, icon?, unattended?, accepts?: [{ type, map: { input: "standardField" }, mimeTypes? }],
+  returns?: [{ type, fields: { standardField: "/json/pointer" } }] }, buttons?: [{ id, title?, on, prepare: "map" |
+  "clegra", map?, hint?, confirm?, urlInput? }] }`, `on` one of `{ builtin: "mail", content: "conversation" }`,
+  `{ url, recordType }` (another app's MCP endpoint and entity), `{ content: type }`. The input is closed
+  (`z.strictObject`, nested objects too) and every property, nested ones too, is titled (FLW-20): `.meta({ title })`
+  in one language, or `.meta({ label: { en, it } })`, served as `title` in the caller's language. `block.title` and
+  a button's `title` default to the tool's title.
 - **`visibility: "app"`** hides the tool from models (`_meta.ui.visibility: ["app"]`).
 - **`a2ui`** (an A2UI template, §1.6) names the layout its results are drawn with (`_meta.ui.resourceUri`
   `a2ui://<name>`, `_meta.ui.mimeType` `application/a2ui+json`).
@@ -105,7 +110,7 @@ const completeJob = defineTool({
 | `changed(...what)` | Record URLs, badge or widget handles this call changed: `_meta["com.clegra/web-map"].changed` and `notifications/resources/updated` |
 | `notify(n)` | A notification (§7) to `n.to` (person ids, default the caller) |
 | `activity(a)` | A running activity (§7) |
-| `source` | For a share: `{ origin }` or `{ builtin }` as the host passed it in `_meta["com.clegra/app-share"].source` (SHR-5); else null |
+| `flow` | For a call from a flow: `{ run, step, attempt, attended, source }` as the host passed it in `_meta["com.clegra/flows"]` (FLW-23; `source` `{ origin }`, `{ builtin }` or null); else null |
 
 ### 1.3 Pages, badges, widgets
 
@@ -154,8 +159,8 @@ defineApp({ name, title, description, version, locale?, icons?, instructions?, e
 It is pure: nothing is served. It checks everything at once and names the place of each problem: names unique and
 well formed (app `[a-z][a-z0-9-]{1,39}`, skills `a-b-c`); an entity's path variables and card fields are schema
 fields; the app's `title` and `description` 1 to 100 characters in every language (the Server Card's limits); a page's entity and badge, a tool's entity and page, an agent's tools are the app's own; `recordArg` is an
-input; every path variable of a tool's page is an input or a variable of its record's path (MAP-2); `accepts` and
-`plugins` only on a closed input, with maps naming real inputs and standard fields (SHR-3); a read-only tool is never
+input; every path variable of a tool's page is an input or a variable of its record's path (MAP-2); a tool with
+`flow` has a closed input with every property titled (FLW-20), maps naming real inputs and standard fields, well formed buttons; a notification `trigger` names one of the app's entities; a read-only tool is never
 confirmed; an agent has 1 to 200 `maxSteps`, at most 6 starters, and schedules with five cron fields and a fixed
 minute (no more often than hourly, AGT-8) that name an existing starter; `create_bound_browser_session` and
 `create_browser_session` are reserved.
@@ -197,8 +202,8 @@ with its own components; any other client keeps the text and the record links.
 
 | Definition | Becomes |
 |---|---|
-| The app | `server/discover`: `serverInfo` (name, version, title, description, icons), `instructions`, `capabilities.extensions`: `com.clegra/web-map` `{ revision: "0.2", origin }`; `com.clegra/app-share` `{ revision: "0.1" }` when a tool or an entity declares sharing; `io.modelcontextprotocol/events` `{ delivery: ["webhook"] }` with notification types; `io.modelcontextprotocol/skills` with agents |
-| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/app-share"]: { accepts?, plugins? }` (titles translated), `_meta.ui.visibility` when app-only, `_meta.ui.resourceUri` and `mimeType` with an A2UI template |
+| The app | `server/discover`: `serverInfo` (name, version, title, description, icons), `instructions`, `capabilities.extensions`: `com.clegra/web-map` `{ revision: "0.2", origin }`; `com.clegra/flows` `{ revision: "0.1" }` when a tool has `flow`, an entity `contents` or a notification type `trigger`; `io.modelcontextprotocol/events` `{ delivery: ["webhook"] }` with notification types; `io.modelcontextprotocol/skills` with agents |
+| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/flows"]: { block: { title, icon?, unattended?, accepts, returns }, buttons }` (titles translated); input properties with `.meta({ label })` carry it as `title` in the caller's language, `_meta.ui.visibility` when app-only, `_meta.ui.resourceUri` and `mimeType` with an A2UI template |
 | An A2UI template | The resource `a2ui://<name>`, `mimeType: application/a2ui+json`: its messages in the caller's language |
 | An entity | A resource template `uriTemplate: <origin><path>`, `mimeType: application/json`, `_meta["com.clegra/web-map"].record: { entity, get?, list?, card }` (`get`/`list`: its first read-only record and collection tools), `_meta["com.clegra/app-share"].shareAs`; reads are `cacheScope: private` with `ttlMs` |
 | Pages | One resource, `webmap://pages`: `{ pages: [{ url, name, title, role, entity?, nav?, tools?, badge?, frame? }] }`, only those the person may open |
@@ -206,7 +211,7 @@ with its own components; any other client keeps the text and the record links.
 | A widget | The resource `webmap://widgets/<name>` with `_meta["com.clegra/web-map"].widget: { sizes }`: the tile payload |
 | An agent | A skill (above) |
 | Session transfer | The tools `create_bound_browser_session` (when the app has a login; hidden from models) and `create_browser_session` (with `sessionTransfer.link`), marker `_meta["com.clegra/session-transfer"]: { revision: "0.3", mode }` |
-| Notification types | `events/list`, `events/subscribe`, `events/unsubscribe` (§7) |
+| Notification types | `events/list`, `events/subscribe`, `events/unsubscribe` (§7); with a `trigger`, the notification event type carries `_meta["com.clegra/flows"].triggers: [{ type, title, recordType, filters }]` |
 
 Tool results carry `resource_link`s to records and pages, an embedded `application/a2ui+json` resource with `a2ui`,
 and `_meta["com.clegra/web-map"].changed` for what changed. A record's resource adds its A2UI surface beside its JSON.
@@ -324,7 +329,7 @@ generated pages follow it. The app's own session keeps the browser's.
 
 ## 7. Notifications and activities
 
-`defineApp({ notifications: { type: { title } } })` declares the types; `ctx.notify({ type, title, body?, url, id?,
+`defineApp({ notifications: { type: { title, trigger? } } })` declares the types (`trigger: { recordType, filters?: [{ field: "/pointer", title, kind: "text" | "number" | "date" | "boolean" }] }`: a flow can start on that type, [flows](extensions/flows.md); `recordType` is the entity at the notification's `url`); `ctx.notify({ type, title, body?, url, id?,
 dedupe?, to? })` and `ctx.activity({ id, type, title, status?, progress?, state, url?, tools?, to? })` (or
 `served.notify(to, n)` outside a call) emit `com.clegra.app.notification` and `com.clegra.app.activity`
 ([event types](extensions/event-types.md)). Delivery is by webhook: a client calls `events/subscribe { name,

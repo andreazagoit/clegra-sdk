@@ -3,6 +3,13 @@ import type { z } from "zod"
 import type { A2uiMessage, A2uiTemplateHandle, RecordA2ui } from "./a2ui"
 import type { Label } from "./labels"
 
+declare module "zod" {
+  interface GlobalMeta {
+    /** An input's label for people (flows FLW-20), translated: served as the JSON Schema `title` in the caller's language. */
+    label?: Label
+  }
+}
+
 // ------------------------------------------------------------------ who is calling
 
 /** A person, as the app's own sign-in knows them. `tenant`: their organization or workspace in the app, when it has them. */
@@ -43,9 +50,12 @@ export type Context = {
   notify(notification: NotificationInput): Promise<void>
   /** Something happening now (event type `com.clegra.app.activity`). */
   activity(activity: ActivityInput): Promise<void>
-  /** Where a call came from when it is a share (app-share SHR-5): its text is a third party's. */
-  readonly source: { origin?: string; builtin?: string } | null
+  /** The flow run that made this call (flows FLW-23), else null: text that came from its `source` is a third party's. */
+  readonly flow: FlowCall | null
 }
+
+/** A call from a flow (flows FLW-23): `run` + `step` is a stable key to refuse a duplicate; `source` where its data came from. */
+export type FlowCall = { run: string; step: string; attempt: number; attended: boolean; source: { builtin: string } | { origin: string } | null }
 
 /** EVT-2: `title` generic by default, `body` absent unless the person turned it on; `url` a page or record of the app. */
 export type NotificationInput = { type: string; title: Label; body?: Label; url: string; id?: string; dedupe?: string; to?: string[] }
@@ -56,9 +66,10 @@ export type ActivityInput = { id: string; type: string; title: Label; status?: L
 /** The card roles (web-map REC-4): which fields of the record play them. */
 export type Card<Fields extends string = string> = { title: Fields; subtitle?: Fields; status?: Fields; amount?: Fields; date?: Fields }
 
-/** app-share: what a record can be shared as (`shareAs`): standard field ← JSON Pointer into the record. */
-export type ShareAs = { type: ShareType; fields: Record<string, string> }
-export type ShareType = "text" | "link" | "file" | "message" | "contact" | "event" | "document" | "record"
+/** The standard contents of flows: what passes between blocks, with schema.org's names for their fields. */
+export type ContentType = "text" | "link" | "file" | "message" | "conversation" | "contact" | "event" | "document" | "record"
+/** Flows: what a record is as standard contents (`contents`): standard field ← JSON Pointer into the record. */
+export type RecordContents = { type: ContentType; fields: Record<string, string> }
 
 export type ListQuery = { text?: string; cursor?: string; limit: number }
 
@@ -75,7 +86,8 @@ export type EntityConfig<S extends z.ZodObject> = {
   get(vars: Record<string, string>, ctx: Context): Promise<z.infer<S> | null> | z.infer<S> | null
   /** The records the caller may see (the generated list page; tools you write may use it too). */
   list?(query: ListQuery, ctx: Context): Promise<{ rows: z.infer<S>[]; next?: string }> | { rows: z.infer<S>[]; next?: string }
-  shareAs?: ShareAs[]
+  /** What its records are as standard contents (flows): what a flow started on one of them reads. */
+  contents?: RecordContents[]
   /** How long a client may show a read record before reading it again (REC-3), default 30 000 ms. */
   ttlMs?: number
   /**
@@ -96,10 +108,42 @@ export function defineEntity<S extends z.ZodObject>(config: EntityConfig<S>): En
 /** The core tool annotations, kept truthful (confirmation guide ACT-1). Writes say whether they destroy. */
 export type ToolAnnotations = { readOnly: true; openWorld?: boolean } | { readOnly: false; destructive: boolean; idempotent?: boolean; openWorld?: boolean }
 
-/** app-share part A: a standard content type the tool accepts, and which standard field goes to which input. */
-export type Accept = { type: ShareType; title: Label; icon?: string; mimeTypes?: string[]; map: Record<string, string> }
-/** app-share part B: the tool's action on another app's records (`url`: its MCP endpoint) or on a built-in part. */
-export type Plugin = { target: { url: string } | { builtin: string }; recordType: string; title: Label; icon?: string; map: Record<string, string>; urlArg?: string }
+/** Flows: for one standard content type, the default map tool input (key) ← standard field (value, a dotted path). */
+export type FlowAccept = { type: ContentType; map: Record<string, string>; mimeTypes?: string[] }
+/** Flows: what the result gives later blocks: per standard field, a JSON Pointer into the result's `structuredContent`. */
+export type FlowReturn = { type: ContentType; fields: Record<string, string> }
+/** Flows: the tool as a block of the flow editor (FLW-20: a closed input with every property titled). */
+export type FlowBlock = {
+  /** The block's name in the editor, at most 80 characters; default the tool's title. */
+  title?: Label
+  icon?: string
+  /** The tool may be called with nobody present (schedule, mail, event); default false. */
+  unattended?: boolean
+  accepts?: FlowAccept[]
+  returns?: FlowReturn[]
+}
+/** Where a ready-made button is drawn: the host's Mail, another app's record (its MCP endpoint), or content of a type. */
+export type FlowButtonSource = { builtin: "mail"; content: "conversation" } | { url: string; recordType: string } | { content: "file" | "text" | "link" | "contact" | "event" | "document" }
+/** Flows: a ready-made flow with a button trigger that ends in this tool. */
+export type FlowButton = {
+  /** Unique among the tool's buttons: lowercase letters, digits and `-`. */
+  id: string
+  /** The button's label, at most 80 characters; default the block's title. */
+  title?: Label
+  on: FlowButtonSource
+  /** `map`: the inputs come from the map alone; `clegra`: an AI step prepares them (the flow then uses AI). */
+  prepare: "map" | "clegra"
+  /** With a record source and `prepare: "map"`: tool input ← JSON Pointer into the record. */
+  map?: Record<string, string>
+  /** With `prepare: "clegra"`: words for that AI step, at most 500 characters (a third party's text for the host). */
+  hint?: string
+  /** A confirmation block before the tool. */
+  confirm?: boolean
+  /** The input that receives the source's URL. */
+  urlInput?: string
+}
+/** Flows (`com.clegra/flows`): the tool as a block, and its ready-made buttons. */
+export type ToolFlow = { block?: FlowBlock; buttons?: FlowButton[] }
 
 /**
  * The app's own confirmation (confirmation guide ACT-2): for a tool that sends, pays, shares, deletes for good or
@@ -144,8 +188,8 @@ export type ToolConfig<I extends z.ZodObject, E extends EntityHandle | undefined
   /** The page where a person does or sees the same thing. */
   page?: PageHandle
   confirm?: ConfirmConfig<z.infer<I>, RecordOf<E>>
-  accepts?: Accept[]
-  plugins?: Plugin[]
+  /** Flows: the tool as a block of flows, with its ready-made buttons. Needs a closed input, every property titled. */
+  flow?: ToolFlow
   /** The A2UI template its results are drawn with (`_meta.ui.resourceUri`, an `a2ui://` resource: ./a2ui.ts). */
   a2ui?: A2uiTemplateHandle
   /** `"app"`: hidden from models (`_meta.ui.visibility`), for the client's own UI. */
@@ -242,6 +286,11 @@ export function defineAgent(config: AgentConfig): AgentHandle {
 
 export type Icon = { src: string; mimeType?: string; sizes?: string[]; theme?: "light" | "dark" }
 
+/** Flows: a field of the event's record a person may filter on (`field`: a JSON Pointer into the record). */
+export type TriggerFilter = { field: string; title: Label; kind: "text" | "number" | "date" | "boolean" }
+/** A notification type; with `trigger`, a flow trigger on the record at the notification's `url` (an entity of the app). */
+export type NotificationType = { title: Label; trigger?: { recordType: string; filters?: TriggerFilter[] } }
+
 export type AppConfig = {
   /** The app's id: lowercase letters, digits and `-`. */
   name: string
@@ -259,8 +308,8 @@ export type AppConfig = {
   badges?: BadgeHandle[]
   widgets?: WidgetHandle[]
   agents?: AgentHandle[]
-  /** The app's notification types (event type note): the `type`s `ctx.notify` may use. */
-  notifications?: Record<string, { title: Label }>
+  /** The app's notification types (event type note): the `type`s `ctx.notify` may use; with `trigger`, a flow can start on one. */
+  notifications?: Record<string, NotificationType>
   /** Session transfer (profile): the strong mode is on whenever `serve` has `sessions`; `link: true` also offers the Clerk-compatible mode (SES-12). */
   sessionTransfer?: { link?: boolean }
 }

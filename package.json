@@ -1,12 +1,12 @@
 {
   "name": "@clegra/sdk",
-  "version": "0.4.0-next.9",
+  "version": "0.4.0-next.10",
   "clegra": {
     "kind": "public",
     "owner": "sdk"
   },
   "type": "module",
-  "description": "Clegra apps: a web app's MCP server (revision 2026-07-28) with the web-map and app-share extensions and the session-transfer, access and app-agents profiles: records at their own web URLs, pages for people, the app's own confirmation of irreversible calls, one sign-in for the MCP grant and the site. Definitions one per file (defineEntity, defineTool, definePage, …) assembled with defineApp and served on Web APIs with serve(app, …); the app's own OAuth 2.1 sign-in; Node, Express and Next.js adapters; a test client; the conformance check CLI.",
+  "description": "Clegra apps: a web app's MCP server (revision 2026-07-28) with the web-map and flows extensions and the session-transfer, access and app-agents profiles: records at their own web URLs, pages for people, the app's own confirmation of irreversible calls, one sign-in for the MCP grant and the site. Definitions one per file (defineEntity, defineTool, definePage, …) assembled with defineApp and served on Web APIs with serve(app, …); the app's own OAuth 2.1 sign-in; Node, Express and Next.js adapters; a test client; the conformance check CLI.",
   "license": "MIT",
   "repository": {
     "type": "git",

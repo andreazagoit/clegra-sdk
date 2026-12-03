@@ -20,7 +20,7 @@ A Clegra app is a **web app with a plain MCP server** (revision `2026-07-28`, th
 | Extension or profile | What |
 | --- | --- |
 | [web-map](docs/extensions/web-map.md) | `com.clegra/web-map`: tools, records (web URLs) and pages joined; badges, tiles, Server Card |
-| [app-share](docs/extensions/app-share.md) | `com.clegra/app-share`: share between apps, and targeted plugins |
+| [flows](docs/extensions/flows.md) | `com.clegra/flows`: tools as blocks of a host's flows, ready-made buttons, triggers on events |
 | [session-transfer](docs/extensions/session-transfer.md) | One sign-in for the grant and the pages |
 | [access](docs/extensions/access.md) | Scopes, grants, revocation, the log |
 | [app-agents](docs/extensions/app-agents.md) | Agents shipped as skills |
