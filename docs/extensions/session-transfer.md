@@ -117,8 +117,10 @@ mode's, and §4 adds the rest of it.
 - **SES-18 The person's language.** The client names the language the person chose in it, never the device's or the
   browser context's, in the tool call's `_meta["io.modelcontextprotocol/acceptLanguage"]`. The app binds it to the
   code and to the transferred session, and shows every page of that session in it (the first of those languages the
-  app speaks, else the app's own default), whatever the context's `Accept-Language` says. A session from the person's
-  own sign-in keeps the browser's language. Applies to both modes.
+  app speaks, else the app's own default), whatever the context's `Accept-Language` says. Every redeem binds it
+  again: a redeem that keeps the person's transferred session (SES-5) gives that session the code's language, so a
+  language changed in the client follows on the next open. A session from the person's own sign-in keeps the
+  browser's language. Applies to both modes.
 
 ## 4. Clerk-compatible mode, for clients without this profile
 
@@ -243,7 +245,8 @@ by revoking the grant. The Clerk-compatible mode adds the risk of a stolen link,
 7. Revoking the grant, or the mode's scope, ends the transferred sessions at once.
 8. Strong mode: the tool is absent from what a model is given; no token appears in any URL, cookie or page.
 9. A session issued with `acceptLanguage: "it"` shows its pages in Italian even when the context sends
-   `Accept-Language: en`; the app's own sign-in in that context follows `Accept-Language`.
+   `Accept-Language: en`; the app's own sign-in in that context follows `Accept-Language`; a later code issued with
+   `acceptLanguage: "en"` and redeemed into that session (kept, SES-5) turns its pages to English.
 10. Clerk-compatible mode: absent unless the app offers it; refused without `browser_session`; a link works once,
    for at most 5 minutes, only through the interstitial; the session cannot change the password, multi-factor
    settings or API keys, export the account or invite, and every issue and redeem is logged.

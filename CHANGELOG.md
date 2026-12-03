@@ -4,6 +4,12 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## 0.4.0-next.11 (2026-12-03)
+
+- Session transfer (SES-18): a redeem that keeps the person's transferred session (SES-5) gives that session the
+  redeemed code's language, so a language changed in the client follows on the next open (it stayed the first
+  session's until it expired). The spec says so.
+
 ## 0.4.0-next.10 (2026-12-03)
 
 - Flows (`com.clegra/flows` 0.1, docs/extensions/flows.md) replace app-share (`com.clegra/app-share`), which is

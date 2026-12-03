@@ -18,7 +18,8 @@ import type { Store } from "./store"
  * The browser gets a **transferred session**: the SDK's own cookie, distinct from the app's session, short (1 hour idle,
  * 8 hours at most), with the grant's scopes, ended when the grant is revoked (SES-6). `served.session(request)` gives
  * the app's pages either session. A transferred session speaks the language of the call that issued it (SES-18: the
- * person's language in the client, `ctx.locale`), never the browser context's.
+ * person's language in the client, `ctx.locale`), never the browser context's; a later redeem that keeps it (SES-5)
+ * gives it that redeem's language.
  */
 
 export const SESSION_PATH = "/session-transfer/"
@@ -173,6 +174,19 @@ export class SessionTransfer {
     return t
   }
 
+  /**
+   * SES-18 on a kept session (SES-5): the person's transferred session this browser holds takes the redeemed code's
+   * language, so a language changed in the client follows on the next open. The app's own session keeps the browser's.
+   */
+  async #rebindLocale(request: Request, row: Code): Promise<void> {
+    const token = readCookie(request, this.#cookieName())
+    const t = await this.#transferred(request)
+    if (!token || !t || t.person.id !== row.person.id) return
+    const now = Date.now()
+    const left = Math.ceil(Math.min(IDLE_SECONDS * 1000, t.created + MAX_SECONDS * 1000 - now) / 1000)
+    if (left > 0) await this.#store.set(`sts:${await sha256(token)}`, { ...t, locale: row.locale, seen: now } satisfies Transferred, left)
+  }
+
   /** A transferred session's banner (SES-5: who is signed in and through which client, sign-out one touch away). */
   banner(session: PageSession, request: Request): string {
     if (!session.transferred) return ""
@@ -259,7 +273,10 @@ export class SessionTransfer {
       return show(`<h1>${t.title}</h1><p>${escapeHtml(t.other(current.person.name))}</p>${current.transferred ? `<form method="post" action="${SIGN_OUT_PATH}"><button>${t.signOut}</button></form>` : ""}`, 409)
     }
     await this.#log.write({ person: row.person.id, grant: row.grant, client: row.clientId, kind: "session-transfer", outcome: `redeemed (${row.mode})${current ? ", session kept" : ""}`, target: row.target })
-    if (current) return new Response(null, { status: 303, headers: { ...headers, location: row.target } })
+    if (current) {
+      if (current.transferred) await this.#rebindLocale(request, row)
+      return new Response(null, { status: 303, headers: { ...headers, location: row.target } })
+    }
     const token = randomToken(32)
     const now = Date.now()
     await this.#store.set(`sts:${await sha256(token)}`, { person: row.person, grant: row.grant, clientId: row.clientId, clientName: row.clientName, scopes: row.scopes, locale: row.locale, created: now, seen: now } satisfies Transferred, IDLE_SECONDS)

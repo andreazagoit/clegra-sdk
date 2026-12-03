@@ -470,6 +470,21 @@ describe("session transfer", () => {
     assert.match(html, /Accesso come Ada tramite/)
   })
 
+  test("a later redeem into the kept transferred session gives it that redeem's language (SES-18, SES-5)", async () => {
+    const f = fixture()
+    const token = await f.signIn.dev.token({ person: "ada" })
+    const cookie = await transferBound(f.served, testClient(f.served, { token, language: "en" }), `${ORIGIN}/jobs/1`)
+    const request = () => new Request(`${ORIGIN}/jobs/1`, { headers: { cookie, "accept-language": "en-GB,en;q=0.9" } })
+    assert.equal((await f.served.session(request()))?.transferred?.locale, "en")
+    const { verifier, challenge } = await pkce()
+    const url = ((await testClient(f.served, { token, language: "it" }).call("create_bound_browser_session", { target: `${ORIGIN}/jobs/1`, challenge })).structuredContent as { url: string }).url
+    const kept = await f.served.fetch(new Request(url, { method: "POST", headers: { cookie, "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "none" }, body: new URLSearchParams({ verifier }) }))
+    assert.equal(kept.status, 303)
+    assert.equal(kept.headers.get("set-cookie"), null, "the session is kept")
+    assert.equal((await f.served.session(request()))?.transferred?.locale, "it")
+    assert.match(await (await f.served.fetch(request())).text(), /<html lang="it">/)
+  })
+
   test("strong mode: a copied URL without its verifier is useless (no interstitial, no continue)", async () => {
     const f = fixture()
     const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }) })
