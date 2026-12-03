@@ -4,6 +4,30 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## 0.4.0-next.9 (2026-12-03)
+
+- The client's keys reach a framed page (web-map PAGE-8): `connectHost()` from the new browser entry
+  `@clegra/sdk/page`, called once on a page with `frame: true` (with Next.js, in `instrumentation-client.ts`), asks
+  the client framing it which key combinations it owns (`com.clegra/host-keys.set`, over `postMessage`) and posts
+  each press of one back (`com.clegra/host-keys.press`) instead of handling it, so ⌘J, the apps' keys and the
+  shortcuts list keep working while the page has the focus. Only combinations with ⌘, Ctrl or ⌥, only from and to
+  the parent; opened on its own the page does nothing. Also exported: `matchCombo`, `parseCombo`,
+  `HOST_KEYS_READY`, `HOST_KEYS_SET`, `HOST_KEYS_PRESS`, `HOST_KEYS_MAX`. For a page drawn as HTML on the server,
+  `HOST_KEYS_SCRIPT` (from `@clegra/sdk`) is the same as an inline script, allowed by `HOST_KEYS_SCRIPT_HASH` in
+  `script-src`; the generated pages a client may frame carry it on their own.
+- Session transfer speaks the person's language (profile SES-18): a code and its transferred session keep the issuing
+  call's `ctx.locale` (the client's `io.modelcontextprotocol/acceptLanguage`), `served.session(request)` gives it as
+  `transferred.locale`, and the banner and generated pages use it instead of the browser context's `Accept-Language`.
+- The sign-in module takes `trustedClients` (`signIn({ trustedClients: ["https://clegra.office.example"] })`): client
+  origins on the app's own private network whose Client ID Metadata Documents and key sets may be at a private
+  address or a local name, in production too (a workspace server installed beside the app, at an office address).
+  Origins only, https (http only on a loopback host outside production); a malformed entry stops `signIn`. Every
+  other client keeps the public-address rule. `clientMetadataUrlProblem`, `isClientMetadataUrl`,
+  `validateClientMetadata`, `fetchClientMetadata`, `fetchClientJwks` and `ClientDirectory` take the trusted origins
+  as a new last argument; `trustedClientOrigins` checks a list.
+- Unused internal helpers removed and internal modules export only what other modules use; the package's public
+  exports are unchanged. The package.json's leftover `overrides` (packages it doesn't install) are gone.
+
 ## 0.4.0-next.8 (2026-11-30)
 
 - A2UI over MCP (A2UI v1.0, its guide «A2UI over MCP»): what a tool's result and a record show people, drawn by a

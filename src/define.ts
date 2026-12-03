@@ -126,7 +126,7 @@ export type ToolResult = {
   a2ui?: readonly A2uiMessage[]
 }
 
-export type RecordOf<E> = E extends EntityHandle<infer S> ? z.infer<S> : undefined
+type RecordOf<E> = E extends EntityHandle<infer S> ? z.infer<S> : undefined
 
 export type ToolConfig<I extends z.ZodObject, E extends EntityHandle | undefined> = {
   name: string

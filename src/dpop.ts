@@ -8,13 +8,13 @@ import { randomToken, sha256 } from "./crypto"
  * signed by that key for exactly this request. Web Crypto only.
  */
 
-export const DPOP_TYPE = "dpop+jwt"
+const DPOP_TYPE = "dpop+jwt"
 /** The proof algorithms accepted (`dpop_signing_alg_values_supported`, the DPoP challenge's `algs`). */
 export const DPOP_ALGS = ["EdDSA", "ES256"] as const
 /** How far a proof's `iat` may be from now without a nonce; the window a proof's `jti` is remembered. */
-export const DPOP_SKEW_SECONDS = 60
+const DPOP_SKEW_SECONDS = 60
 /** How long a nonce given by the app stays good. */
-export const DPOP_NONCE_SECONDS = 300
+const DPOP_NONCE_SECONDS = 300
 
 /** A DPoP failure: `nonce` set when the client should retry with it (`use_dpop_nonce`). */
 export class DpopError extends AuthError {
@@ -28,14 +28,14 @@ export class DpopError extends AuthError {
 }
 
 /** What the check needs to keep: used proof ids, nonces given. */
-export type DpopMemory = {
+type DpopMemory = {
   once(key: string, ttlMs: number): Promise<boolean>
   get(key: string): Promise<unknown | null>
   set(key: string, value: unknown, ttlMs: number | null): Promise<void>
 }
 
 /** A new nonce, good for DPOP_NONCE_SECONDS. */
-export async function dpopNonce(memory: DpopMemory): Promise<string> {
+async function dpopNonce(memory: DpopMemory): Promise<string> {
   const value = randomToken(18)
   await memory.set(`dpop-nonce:${value}`, true, DPOP_NONCE_SECONDS * 1000)
   return value

@@ -19,7 +19,7 @@ export const ACTIVITY_EVENT = "com.clegra.app.activity"
 
 const URL_SCHEMA = { type: "string", format: "uri", pattern: "^https://" }
 
-export const EVENT_TYPES = [
+const EVENT_TYPES = [
   {
     name: NOTIFICATION_EVENT,
     description: "A notification of the app that opens `url`.",

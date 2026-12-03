@@ -1,6 +1,5 @@
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify, type JWK, type JWTPayload } from "jose"
 
-import { sha256 } from "./crypto"
 import { isProduction } from "./env"
 import { hostLookup } from "./platform"
 
@@ -29,11 +28,6 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`
 }
 
-/** base64url SHA-256 of a value's canonical JSON. */
-export function argsHash(args: unknown): Promise<string> {
-  return sha256(canonicalJson(args ?? {}))
-}
-
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+|localhost)$/
 
 export function isLoopback(host: string | null | undefined): boolean {
@@ -56,7 +50,10 @@ export function isLoopback(host: string | null | undefined): boolean {
  * fetched without the public-address check, so a client on a local stack
  * (its document at http://core.localhost:3000/...) can sign in to an app on
  * the same machine. In production the rule stays https on a public host,
- * with no option to relax it.
+ * with only one way to relax it: the app's own list of trusted client origins (`signIn({ trustedClients })`), for
+ * a client its operator runs on the same private network (a company's own Clegra server beside an app in its office).
+ * A document at a trusted origin may be on a private address or a local name; it must still be https (http only on a
+ * loopback name outside production), and every other client keeps the public-address rule.
  */
 
 /** The loopback names a client document may live on outside production, as `URL.hostname` spells them (the sign-in's issuer rule). */
@@ -67,13 +64,34 @@ function isLocalClientUrl(url: URL): boolean {
   return !isProduction() && (url.protocol === "http:" || url.protocol === "https:") && LOCAL_CLIENT_HOST.test(url.hostname)
 }
 
+/** Whether a URL is at one of the trusted client origins (exact origin: scheme, host and port). */
+const atTrustedOrigin = (url: URL, trusted: readonly string[]) => trusted.includes(url.origin)
+
+/**
+ * The client origins an app trusts on its private network, checked: each an origin only (`https://host[:port]`, no
+ * path), https (http only on a loopback name outside production). Throws with the reason.
+ */
+export function trustedClientOrigins(values: readonly string[] | undefined): string[] {
+  return (values ?? []).map((value) => {
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      throw new Error(`signIn.trustedClients: "${value}" is not a URL`)
+    }
+    if (url.origin !== value.replace(/\/+$/, "")) throw new Error(`signIn.trustedClients: "${value}" must be an origin only (https://host[:port]), with no path, query or user name`)
+    if (url.protocol !== "https:" && !isLocalClientUrl(url)) throw new Error(`signIn.trustedClients: "${value}" must be https (http only on a loopback host outside production)`)
+    return url.origin
+  })
+}
+
 /** How a client with a key pair may sign its `client_assertion` (RFC 7523): asymmetric only, never `none` or a shared-secret HMAC. */
 export const CLIENT_ASSERTION_ALGS = ["RS256", "ES256", "PS256"] as const
 export type ClientAssertionAlg = (typeof CLIENT_ASSERTION_ALGS)[number]
 /** The `client_assertion_type` of a signed-JWT client authentication (RFC 7523 §2.2). */
-export const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 /** How long a client assertion may live (exp − now, and exp − iat), and the clock skew allowed on top. */
-export const CLIENT_ASSERTION_MAX_SECONDS = 300
+const CLIENT_ASSERTION_MAX_SECONDS = 300
 const CLIENT_ASSERTION_SKEW_SECONDS = 30
 const CLIENT_JWKS_MAX_KEYS = 20
 /** A fetched client key set is kept this long; an unknown `kid` fetches it again, but not more often than every 10 seconds. */
@@ -104,16 +122,13 @@ export class ClientMetadataError extends Error {
   }
 }
 
-export const CLIENT_METADATA_MAX_BYTES = 64 * 1024
-export const CLIENT_METADATA_TIMEOUT_MS = 5000
+const CLIENT_METADATA_MAX_BYTES = 64 * 1024
+const CLIENT_METADATA_TIMEOUT_MS = 5000
 const CLIENT_CACHE_ENTRIES = 100
 const CLIENT_CACHE_DEFAULT_SECONDS = 300
 const CLIENT_CACHE_MIN_SECONDS = 60
 const CLIENT_CACHE_MAX_SECONDS = 24 * 3600
 const CLIENT_CACHE_FAILED_SECONDS = 30
-
-/** A `client_id` that claims to be a URL: it is handled as a metadata document address (and refused when it is not a valid one), never as an opaque id. */
-const claimsUrl = (clientId: string) => /^https?:\/\//i.test(clientId)
 
 function publicV4(a: number, b: number, c: number): boolean {
   if (a === 0 || a === 10 || a === 127 || a >= 224) return false // "this network", private, loopback, multicast and reserved
@@ -201,8 +216,8 @@ function hostProblem(hostname: string): string | null {
   return null
 }
 
-/** Why a `client_id` is not a valid Client ID Metadata Document URL; null when it is one. */
-export function clientMetadataUrlProblem(clientId: string): string | null {
+/** Why a `client_id` is not a valid Client ID Metadata Document URL; null when it is one. `trusted`: the app's trusted client origins, whose host may be private. */
+export function clientMetadataUrlProblem(clientId: string, trusted: readonly string[] = []): string | null {
   // Checked on the text as sent: the URL parser would quietly drop spaces and resolve dot segments.
   if (/[\s\x00-\x1f\\]/.test(clientId)) return "it contains spaces, control characters or backslashes"
   let url: URL
@@ -219,13 +234,13 @@ export function clientMetadataUrlProblem(clientId: string): string | null {
   if (authority.includes("@") || url.username || url.password) return "it must not carry a user name or password"
   if (url.pathname === "/" || !rest.length) return "it needs a path (https://host/path), not only a host"
   if (rest.some((segment) => /^(\.|%2e){1,2}$/i.test(segment))) return "its path must not contain . or .. segments"
-  return local ? null : hostProblem(url.hostname)
+  return local || atTrustedOrigin(url, trusted) ? null : hostProblem(url.hostname)
 }
 
-export const isClientMetadataUrl = (clientId: string) => clientMetadataUrlProblem(clientId) === null
+export const isClientMetadataUrl = (clientId: string, trusted: readonly string[] = []) => clientMetadataUrlProblem(clientId, trusted) === null
 
 /** A client's key set, checked: 1–20 public keys (no private or symmetric key material). Throws ClientMetadataError. */
-export function validateClientJwks(value: unknown, where = "jwks"): { keys: JWK[] } {
+function validateClientJwks(value: unknown, where = "jwks"): { keys: JWK[] } {
   const keys = value && typeof value === "object" && !Array.isArray(value) ? (value as { keys?: unknown }).keys : undefined
   if (!Array.isArray(keys) || !keys.length || keys.length > CLIENT_JWKS_MAX_KEYS) throw new ClientMetadataError(`the client's ${where} must be a key set ({ "keys": [...] }) with 1 to ${CLIENT_JWKS_MAX_KEYS} keys`)
   for (const key of keys) {
@@ -236,7 +251,7 @@ export function validateClientJwks(value: unknown, where = "jwks"): { keys: JWK[
 }
 
 /** A fetched metadata document, checked: it must be the document of exactly this `client_id`, of a public client or of one that signs with a key pair (`private_key_jwt`). Throws ClientMetadataError. */
-export function validateClientMetadata(clientId: string, document: unknown): ClientMetadata {
+function validateClientMetadata(clientId: string, document: unknown, trusted: readonly string[] = []): ClientMetadata {
   if (!document || typeof document !== "object" || Array.isArray(document)) throw new ClientMetadataError("the metadata document is not a JSON object")
   const d = document as Record<string, unknown>
   if (d.client_id !== clientId) throw new ClientMetadataError("the metadata document's client_id is not the URL it was fetched from (they must be the same string)")
@@ -263,7 +278,7 @@ export function validateClientMetadata(clientId: string, document: unknown): Cli
   const keys: Pick<ClientMetadata, "jwks_uri" | "jwks"> = {}
   if (d.jwks_uri !== undefined) {
     // Fetched like the document itself: https, a public host (a loopback one outside production), no fragment, no user name.
-    const problem = typeof d.jwks_uri === "string" ? clientMetadataUrlProblem(d.jwks_uri) : "it is not a string"
+    const problem = typeof d.jwks_uri === "string" ? clientMetadataUrlProblem(d.jwks_uri, trusted) : "it is not a string"
     if (problem) throw new ClientMetadataError(`the metadata document's jwks_uri is not a valid key set URL: ${problem}`)
     keys.jwks_uri = d.jwks_uri as string
   } else keys.jwks = validateClientJwks(d.jwks, "jwks")
@@ -302,7 +317,7 @@ export function redirectUriAllowed(redirect: string, registered: readonly string
 }
 
 /** How long a fetched document may be kept, in seconds, from its `Cache-Control`: 0 for `no-store`/`no-cache`, else `max-age` held between a minute and a day, five minutes without one. */
-export function clientMetadataCacheSeconds(cacheControl: string | null): number {
+function clientMetadataCacheSeconds(cacheControl: string | null): number {
   const value = (cacheControl ?? "").toLowerCase()
   if (/(^|[\s,])no-(store|cache)\b/.test(value)) return 0
   const age = /(?:^|[\s,])max-age\s*=\s*"?(\d{1,12})/.exec(value)
@@ -331,26 +346,26 @@ function systemLookup(host: string): Promise<string[]> {
  * production authorization server should pin the connection to the address
  * it checked.
  */
-export async function fetchClientMetadata(clientId: string, transport: ClientMetadataTransport = {}): Promise<{ metadata: ClientMetadata; cacheSeconds: number }> {
-  const problem = clientMetadataUrlProblem(clientId)
+export async function fetchClientMetadata(clientId: string, transport: ClientMetadataTransport = {}, trusted: readonly string[] = []): Promise<{ metadata: ClientMetadata; cacheSeconds: number }> {
+  const problem = clientMetadataUrlProblem(clientId, trusted)
   if (problem) throw new ClientMetadataError(`client_id is not a valid metadata document URL: ${problem}`)
-  const { value, cacheSeconds } = await fetchPublicJson(clientId, transport, "metadata document")
-  return { metadata: validateClientMetadata(clientId, value), cacheSeconds }
+  const { value, cacheSeconds } = await fetchPublicJson(clientId, transport, "metadata document", trusted)
+  return { metadata: validateClientMetadata(clientId, value, trusted), cacheSeconds }
 }
 
 /** Fetches and checks the key set of a `private_key_jwt` client from its `jwks_uri`, with the same protections as the metadata document. Throws ClientMetadataError. */
-export async function fetchClientJwks(jwksUri: string, transport: ClientMetadataTransport = {}): Promise<{ jwks: { keys: JWK[] }; cacheSeconds: number }> {
-  const problem = clientMetadataUrlProblem(jwksUri)
+export async function fetchClientJwks(jwksUri: string, transport: ClientMetadataTransport = {}, trusted: readonly string[] = []): Promise<{ jwks: { keys: JWK[] }; cacheSeconds: number }> {
+  const problem = clientMetadataUrlProblem(jwksUri, trusted)
   if (problem) throw new ClientMetadataError(`jwks_uri is not a valid key set URL: ${problem}`)
-  const { value, cacheSeconds } = await fetchPublicJson(jwksUri, transport, "key set (jwks_uri)")
+  const { value, cacheSeconds } = await fetchPublicJson(jwksUri, transport, "key set (jwks_uri)", trusted)
   return { jwks: validateClientJwks(value, "key set (jwks_uri)"), cacheSeconds }
 }
 
-/** A JSON document at a checked URL `address`, fetched only when every address of its host is public, or when it is a local one outside production (see fetchClientMetadata). `what` names it in errors. */
-async function fetchPublicJson(address: string, transport: ClientMetadataTransport, what: string): Promise<{ value: unknown; cacheSeconds: number }> {
+/** A JSON document at a checked URL `address`, fetched only when every address of its host is public, or when it is a local one outside production, or at a trusted client origin (see fetchClientMetadata). `what` names it in errors. */
+async function fetchPublicJson(address: string, transport: ClientMetadataTransport, what: string, trusted: readonly string[]): Promise<{ value: unknown; cacheSeconds: number }> {
   const url = new URL(address)
   const host = url.hostname.replace(/^\[|\]$/g, "")
-  if (!isIP(host) && !isLocalClientUrl(url)) {
+  if (!isIP(host) && !isLocalClientUrl(url) && !atTrustedOrigin(url, trusted)) {
     let addresses: string[]
     try {
       addresses = await (transport.lookup ?? systemLookup)(host)
@@ -433,7 +448,11 @@ export class ClientDirectory {
   /** Client assertion ids already used, until their expiry (ms): an assertion is good for one request. */
   readonly #usedAssertions = new Map<string, number>()
 
-  constructor(readonly transport: ClientMetadataTransport = {}) {}
+  /** `trusted`: the app's trusted client origins (trustedClientOrigins), whose documents may be on its private network. */
+  constructor(
+    readonly transport: ClientMetadataTransport = {},
+    readonly trusted: readonly string[] = [],
+  ) {}
 
   /** The checked metadata document of a URL `client_id`, from the cache or fetched. Throws ClientMetadataError. */
   client(clientId: string): Promise<ClientMetadata> {
@@ -441,10 +460,10 @@ export class ClientDirectory {
     if (kept && kept.until > Date.now()) return kept.result
     this.#clients.delete(clientId)
     // An address that is refused without a request costs nothing to refuse again: only what was fetched is kept.
-    if (clientMetadataUrlProblem(clientId)) return fetchClientMetadata(clientId, this.transport).then((r) => r.metadata)
+    if (clientMetadataUrlProblem(clientId, this.trusted)) return fetchClientMetadata(clientId, this.transport, this.trusted).then((r) => r.metadata)
     while (this.#clients.size >= CLIENT_CACHE_ENTRIES) this.#clients.delete(this.#clients.keys().next().value!)
     const entry = { until: Date.now() + CLIENT_CACHE_FAILED_SECONDS * 1000, result: Promise.resolve(null as unknown as ClientMetadata) }
-    entry.result = fetchClientMetadata(clientId, this.transport).then(({ metadata, cacheSeconds }) => {
+    entry.result = fetchClientMetadata(clientId, this.transport, this.trusted).then(({ metadata, cacheSeconds }) => {
       // `no-store`: requests already waiting share this answer, the next one fetches again.
       if (!cacheSeconds) {
         if (this.#clients.get(clientId) === entry) this.#clients.delete(clientId)
@@ -466,7 +485,7 @@ export class ClientDirectory {
     this.#keySets.delete(uri)
     while (this.#keySets.size >= CLIENT_CACHE_ENTRIES) this.#keySets.delete(this.#keySets.keys().next().value!)
     const entry = { fetchedAt: now, until: now + CLIENT_CACHE_FAILED_SECONDS * 1000, result: Promise.resolve({ keys: [] as JWK[] }) }
-    entry.result = fetchClientJwks(uri, this.transport).then(({ jwks, cacheSeconds }) => {
+    entry.result = fetchClientJwks(uri, this.transport, this.trusted).then(({ jwks, cacheSeconds }) => {
       entry.until = Date.now() + Math.min(cacheSeconds, CLIENT_JWKS_CACHE_SECONDS) * 1000
       return jwks
     })

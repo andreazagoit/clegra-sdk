@@ -10,10 +10,10 @@ import type { AgentHandle } from "./define"
  * schedules). The Skills extension serves both with their SHA-256 digests; a client approves the agent by content.
  */
 
-export const AGENT_META = "com.clegra/agent"
+const AGENT_META = "com.clegra/agent"
 
 /** `agent.json` of an agent (the profile's appendix schema). */
-export function agentJson(agent: AgentHandle): Record<string, unknown> {
+function agentJson(agent: AgentHandle): Record<string, unknown> {
   const c = agent.config
   return {
     tier: c.tier ?? "standard",
@@ -27,7 +27,7 @@ export function agentJson(agent: AgentHandle): Record<string, unknown> {
 const yamlString = (value: string) => JSON.stringify(value)
 
 /** `SKILL.md` of an agent: frontmatter (name, description, allowed-tools, the agent.json pointer) and the instructions. */
-export function skillMarkdown(agent: AgentHandle): string {
+function skillMarkdown(agent: AgentHandle): string {
   const c = agent.config
   return `---\nname: ${c.name}\ndescription: ${yamlString(c.description)}\nallowed-tools: ${c.tools.map((t) => t.name).join(" ")}\nmetadata:\n  ${AGENT_META}: agent.json\n---\n${c.instructions.trim()}\n`
 }

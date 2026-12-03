@@ -205,6 +205,31 @@ page in the app's navigation (`section` is display text, translated by the app; 
 - **PAGE-7 Refresh by change.** Counters and tiles are resources: a client subscribes (`subscriptions/listen` with
   `resourceSubscriptions`) and re-reads on `notifications/resources/updated` or when the URI appears in a result's
   `changed`. It MUST NOT refresh on a timer.
+- **PAGE-8 The client's keys in a frame.** A framed page has the keyboard while it has the focus, so the client's
+  own shortcuts (its assistant, its apps, its list of shortcuts) would stop at the frame. A page with `frame: true`
+  SHOULD pass them on, over `window.postMessage` between the frame and its parent:
+
+  | Message (`type`) | From → to | Target origin | Members |
+  |---|---|---|---|
+  | `com.clegra/host-keys.ready` | page → parent, once the page listens | `"*"` | none |
+  | `com.clegra/host-keys.set` | parent → page, in answer to `ready` and again on every change | the page's origin (from `ready`) | `keys`: the combinations the client owns now, at most 200 |
+  | `com.clegra/host-keys.press` | page → parent, for each press of one of them | the origin `set` came from | `keys`: the combination pressed, as written in `set` |
+
+  A combination is `ctrl+alt+shift+meta+<key>`: lower case, the modifiers in that order and only those present, then
+  a letter, a digit, a key name as `KeyboardEvent.key` says it in lower case (`arrowdown`, `escape`), or one
+  character (`/`, `,`, `[`). A key press is a combination when `ctrlKey`, `altKey` and `metaKey` are exactly as
+  written and: for a letter or a digit, the physical key (`code`, `KeyJ`, `Digit1`: ⌥ changes the character a Mac
+  types) with `shiftKey` as written; for a key name, `key` with `shiftKey` as written; for one character, `key`, with
+  `shiftKey` asked only when written (it may be what types the character). A press while composing text is none.
+
+  The page accepts `set` only from `window.parent` (the message's `source`) and keeps the latest. It acts only on
+  combinations with `ctrl`, `alt` or `meta` (without one a key is typing, always the page's), listens before its own
+  handlers (capture), and for a press of one of them prevents the default, stops it there and posts `press`. It
+  posts nothing else: no other key, no text, no identity. The client accepts `ready` and `press` only from its own
+  frame (`source`) on one of the app's proven origins, sends `set` only to that origin, and runs a `press` only when
+  the combination is in the list it sent; it never treats one as a person's consent to anything. A client that
+  shows pages another way (a view of its own in a desktop app) catches its keys itself and needs none of this. The
+  combinations are the client's choice for the platform it runs on (⌘ on a Mac, Ctrl elsewhere).
 
 ## 6. Reused as they are: install, tools of an open page, UI
 
@@ -252,7 +277,9 @@ truthful.
 `path` is the record template on the app's origin (`/jobs/{id}`), `card` the roles of REC-4. A tool's `entity` and `on`
 (`record` or `collection`) and its `page` give the tool's `_meta`; `definePage({ path, role, entity, nav, tools, badge,
 frame, allow })` adds a page to `webmap://pages`, filtered per person; counters and tiles are `defineBadge` and
-`defineWidget`, at `webmap://badges/<name>` and `webmap://widgets/<name>`. `serve(app, …)` puts the settings object in
+`defineWidget`, at `webmap://badges/<name>` and `webmap://widgets/<name>`; `connectHost()` from `@clegra/sdk/page`
+is PAGE-8's page side, called once in the browser on a framable page (`HOST_KEYS_SCRIPT` the same as an inline
+script for a page drawn on the server; the generated pages carry it). `serve(app, …)` puts the settings object in
 `server/discover`, lists records as `resource_link`s in results, answers `resources/read` on record URLs, serves the
 Server Card and the AI Catalog, and answers the bearer `GET` of REC-1 on the record URL itself: `served.fetch` takes a
 `GET` with `Authorization: Bearer` at a record path; every other request goes to the app's own pages (with Next.js,
@@ -298,6 +325,9 @@ end
    of the map is reachable at a well-known path or in the Server Card (ORG-5); no page appears in `resources/list`.
 6. **Counters and tiles** change after `notifications/resources/updated`, with no timed read in between.
 7. **Degradation**: a client that declares nothing sees a normal MCP server.
+8. **Keys in a frame**: a framed page posts `press` only for a combination in the parent's latest `set` that has
+   `ctrl`, `alt` or `meta`, only to the origin `set` came from, and ignores a `set` from anyone but its parent
+   (PAGE-8).
 
 ## 10. Process and open issues
 

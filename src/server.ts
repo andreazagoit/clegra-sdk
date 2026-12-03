@@ -4,9 +4,9 @@ import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills"
 import { A2UI_MIME_TYPE, a2uiContent, a2uiTemplateUri, checkA2ui, templatesOf } from "./a2ui"
 import { AccessLog, ALL_SCOPES, grantHas, Revocations, SCOPES, scopeOf, type AuditEntry } from "./access"
 import { agentCatalog } from "./agents"
-import { jsonSchemaOf, type App } from "./app"
+import type { App } from "./app"
 import { Confirmations, CONFIRM_PATH, toolError, type SessionReader } from "./confirm"
-import type { BadgeHandle, Context, EntityHandle, Grant, Person, ToolHandle, ToolResult, WidgetHandle } from "./define"
+import type { BadgeHandle, Context, EntityHandle, Grant, ToolHandle, ToolResult, WidgetHandle } from "./define"
 import { isProduction, env } from "./env"
 import { EventError, Events, EVENTS_EXTENSION } from "./events"
 import { localize } from "./labels"
@@ -626,13 +626,17 @@ export function serve(app: App, options: ServeOptions): ServedApp {
         const vars = match(origin + e.config.path, origin + path)
         if (!vars) continue
         if (/^(Bearer|DPoP)\s/i.test(request.headers.get("authorization") ?? "")) return recordRoute(request, origin, e, vars)
-        if (options.pages === "generated") return renderRecord({ app, entity: e, vars, request, origin, session: await transfer.session(request), banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, app.locale, origin, new Set()) })
+        if (options.pages === "generated") {
+          const session = await transfer.session(request)
+          return renderRecord({ app, entity: e, vars, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? app.locale, origin, new Set()) })
+        }
       }
       if (options.pages === "generated") {
         for (const p of app.pages.values()) {
           if (p.config.role !== "list" || !p.config.entity?.config.list) continue
           if (!match(origin + p.config.path.replace(/\{[?&][^}]*\}/g, ""), origin + path)) continue
-          return renderList({ app, page: p, request, origin, session: await transfer.session(request), banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, app.locale, origin, new Set()), urlOf: (e, r) => urlOf(e, r, origin) })
+          const session = await transfer.session(request)
+          return renderList({ app, page: p, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? app.locale, origin, new Set()), urlOf: (e, r) => urlOf(e, r, origin) })
         }
       }
     }
@@ -659,4 +663,3 @@ export function serve(app: App, options: ServeOptions): ServedApp {
   }
 }
 
-export type { Person }

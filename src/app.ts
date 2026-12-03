@@ -18,13 +18,13 @@ export type App = {
   readonly agents: ReadonlyMap<string, AgentHandle>
 }
 
-export const APP_NAME = /^[a-z][a-z0-9-]{1,39}$/
-export const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/
-export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const APP_NAME = /^[a-z][a-z0-9-]{1,39}$/
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/
+const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const THING_NAME = /^[a-z][a-z0-9_-]{0,63}$/
 
 /** Names reserved by the session-transfer profile. */
-export const SESSION_TOOLS = ["create_bound_browser_session", "create_browser_session"] as const
+const SESSION_TOOLS = ["create_bound_browser_session", "create_browser_session"] as const
 
 const SHARE_FIELDS: Record<string, string[]> = {
   text: ["text"],
@@ -38,7 +38,7 @@ const SHARE_FIELDS: Record<string, string[]> = {
 }
 
 /** The JSON Schema of a zod object as the tool lists it. */
-export function jsonSchemaOf(schema: z.ZodObject): Record<string, unknown> {
+function jsonSchemaOf(schema: z.ZodObject): Record<string, unknown> {
   return z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>
 }
 

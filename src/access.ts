@@ -12,7 +12,6 @@ export const SCOPES = {
   offline: "offline_access",
 } as const
 
-export const WEB_SCOPES: readonly string[] = [SCOPES.read, SCOPES.write, SCOPES.irreversible]
 export const ALL_SCOPES: readonly string[] = Object.values(SCOPES)
 
 /** The scope a tool needs (ACC-2): reads `web.read`, confirmed tools `web.irreversible`, other changes `web.write`. */

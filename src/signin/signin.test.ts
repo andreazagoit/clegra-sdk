@@ -5,7 +5,7 @@ import { describe, test } from "node:test"
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose"
 
 import { defineApp } from "../app"
-import { clientMetadataUrlProblem, fetchClientJwks, fetchClientMetadata } from "../auth"
+import { ClientDirectory, clientMetadataUrlProblem, fetchClientJwks, fetchClientMetadata, trustedClientOrigins } from "../auth"
 import { secureContext } from "./cookies"
 import { createSignIn, devSignIn, frameCookie, MemorySignInStore, newSignInKey, passwordLogin } from "./index"
 
@@ -409,6 +409,57 @@ describe("sign-in module", () => {
         assert.deepEqual([...new Set(fetched)].sort(), [LOCAL, LOCAL_JWKS].sort())
         assert.deepEqual(looked, [])
       }
+    } finally {
+      env.NODE_ENV = before
+    }
+  })
+
+  test("trusted client origins: a client on the app's own private network, in production; every other client stays public-only", async () => {
+    const env = process.env as Record<string, string | undefined>
+    const before = env.NODE_ENV
+    const OFFICE = "https://clegra.office.example"
+    const DOC = `${OFFICE}/api/app-link/client.json`
+    const JWKS = `${OFFICE}/api/app-link/jwks.json`
+    const { publicKey } = await generateKeyPair("ES256", { extractable: true })
+    const documents: Record<string, unknown> = {
+      [DOC]: { client_id: DOC, client_name: "Clegra", redirect_uris: [`${OFFICE}/api/app-link/callback`], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "ES256", jwks_uri: JWKS },
+      [JWKS]: { keys: [{ ...(await exportJWK(publicKey)), kid: "k1" }] },
+      "https://other.office.example/c.json": { client_id: "https://other.office.example/c.json", redirect_uris: ["https://other.office.example/cb"] },
+    }
+    const fetched: string[] = []
+    const transport = {
+      fetch: (async (input: RequestInfo | URL) => {
+        fetched.push(String(input))
+        const d = documents[String(input)]
+        return d ? Response.json(d) : new Response("no", { status: 404 })
+      }) as typeof fetch,
+      // The office's names resolve to its private network.
+      lookup: async () => ["192.168.1.20"],
+    }
+    try {
+      env.NODE_ENV = "production"
+      const trusted = trustedClientOrigins([OFFICE])
+      assert.deepEqual(trusted, [OFFICE])
+      // Untrusted: refused before any request, as before.
+      await assert.rejects(fetchClientMetadata(DOC, transport), /192\.168\.1\.20, which is not a public address/)
+      assert.deepEqual(fetched, [])
+      // Trusted: the document and its key set at the office's private address are read.
+      const directory = new ClientDirectory(transport, trusted)
+      const client = await directory.client(DOC)
+      assert.equal(client.token_endpoint_auth_method, "private_key_jwt")
+      assert.equal((await fetchClientJwks(JWKS, transport, trusted)).jwks.keys.length, 1)
+      // Exactly that origin: another office host, or the same host on another port, stays refused.
+      await assert.rejects(directory.client("https://other.office.example/c.json"), /not a public address/)
+      await assert.rejects(directory.client("https://clegra.office.example:8443/c.json"), /not a public address/)
+      // A local name too (no dot), only when trusted.
+      assert.match(clientMetadataUrlProblem("https://clegra/c.json") ?? "", /not a public host name/)
+      assert.equal(clientMetadataUrlProblem("https://clegra/c.json", trustedClientOrigins(["https://clegra"])), null)
+      // Still https in production; origins only.
+      assert.throws(() => trustedClientOrigins(["http://clegra.office.example"]), /must be https/)
+      assert.throws(() => trustedClientOrigins(["https://clegra.office.example/api"]), /origin only/)
+      assert.throws(() => trustedClientOrigins(["not a url"]), /not a URL/)
+      const key = JSON.parse(await newSignInKey())
+      assert.throws(() => createSignIn(appOf(), { issuer: "https://notes.example", resource: "https://notes.example/mcp", login: passwordLogin({ store: new MemorySignInStore(), origin: "https://notes.example", title: { en: "Notes" }, iterations: 1000 }), store: new MemorySignInStore(), keys: [key], trustedClients: ["http://clegra.office.example"] }), /must be https/)
     } finally {
       env.NODE_ENV = before
     }

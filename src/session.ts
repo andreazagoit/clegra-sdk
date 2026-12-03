@@ -17,7 +17,8 @@ import type { Store } from "./store"
  *
  * The browser gets a **transferred session**: the SDK's own cookie, distinct from the app's session, short (1 hour idle,
  * 8 hours at most), with the grant's scopes, ended when the grant is revoked (SES-6). `served.session(request)` gives
- * the app's pages either session.
+ * the app's pages either session. A transferred session speaks the language of the call that issued it (SES-18: the
+ * person's language in the client, `ctx.locale`), never the browser context's.
  */
 
 export const SESSION_PATH = "/session-transfer/"
@@ -30,11 +31,27 @@ const IDLE_SECONDS = 3600
 const MAX_SECONDS = 8 * 3600
 const COOKIE = "clegra-transferred"
 
-type Code = { grant: string; clientId: string; clientName: string | null; person: Person; scopes: string[]; target: string; challenge: string | null; mode: "bound" | "link"; issuedAt: string; expires: number; nonce: string }
-type Transferred = { person: Person; grant: string; clientId: string; clientName: string | null; scopes: string[]; created: number; seen: number }
+type Code = { grant: string; clientId: string; clientName: string | null; person: Person; scopes: string[]; locale: string; target: string; challenge: string | null; mode: "bound" | "link"; issuedAt: string; expires: number; nonce: string }
+type Transferred = { person: Person; grant: string; clientId: string; clientName: string | null; scopes: string[]; locale: string; created: number; seen: number }
 
-/** A page's session: the app's own (from the person's credentials) or a transferred one. */
-export type PageSession = { person: Person; transferred: null } | { person: Person; transferred: { grant: string; clientId: string; clientName: string | null; scopes: string[] } }
+/**
+ * A page's session: the app's own (from the person's credentials) or a transferred one, with the person's language
+ * the client named when it asked for it (SES-18).
+ */
+export type PageSession = { person: Person; transferred: null } | { person: Person; transferred: { grant: string; clientId: string; clientName: string | null; scopes: string[]; locale: string } }
+
+/**
+ * The language a page shows (SES-18): a transferred session's own (the client's, for the person), else the browser's
+ * `Accept-Language`; the first the SDK's pages speak, else `fallback` (the app's).
+ */
+export function sessionLocale(session: PageSession | null, request: Request, fallback: string): PageLocale {
+  if (!session?.transferred) return pageLocale(request, null, fallback)
+  for (const wanted of [session.transferred.locale, fallback]) {
+    const base = wanted.toLowerCase().split("-")[0]
+    if (base === "it" || base === "en") return base
+  }
+  return "en"
+}
 
 const TEXT = {
   en: {
@@ -120,7 +137,7 @@ export class SessionTransfer {
     const code = randomToken(32)
     const seconds = mode === "bound" ? BOUND_SECONDS : LINK_SECONDS
     const expires = Date.now() + seconds * 1000
-    const row: Code = { grant: ctx.grant.id, clientId: ctx.grant.clientId, clientName: ctx.grant.clientName ?? null, person: ctx.person, scopes: [...ctx.grant.scopes], target: target.toString(), challenge: mode === "bound" ? args.challenge! : null, mode, issuedAt: new Date().toISOString(), expires, nonce: randomToken(16) }
+    const row: Code = { grant: ctx.grant.id, clientId: ctx.grant.clientId, clientName: ctx.grant.clientName ?? null, person: ctx.person, scopes: [...ctx.grant.scopes], locale: ctx.locale, target: target.toString(), challenge: mode === "bound" ? args.challenge! : null, mode, issuedAt: new Date().toISOString(), expires, nonce: randomToken(16) }
     await this.#store.set(`stc:${await sha256(code)}`, row, seconds)
     await this.#log.write({ person: ctx.person.id, grant: ctx.grant.id, client: ctx.grant.clientId, kind: "session-transfer", outcome: `issued (${mode})`, target: row.target })
     return { url: `${this.#origin()}${SESSION_PATH}${code}`, expiresAt: new Date(expires).toISOString() }
@@ -131,7 +148,7 @@ export class SessionTransfer {
     const own = this.#sessions ? await this.#sessions.read(request) : null
     if (own) return { person: own, transferred: null }
     const t = await this.#transferred(request)
-    return t ? { person: t.person, transferred: { grant: t.grant, clientId: t.clientId, clientName: t.clientName, scopes: t.scopes } } : null
+    return t ? { person: t.person, transferred: { grant: t.grant, clientId: t.clientId, clientName: t.clientName, scopes: t.scopes, locale: t.locale } } : null
   }
 
   async hasTransferred(request: Request): Promise<boolean> {
@@ -159,7 +176,7 @@ export class SessionTransfer {
   /** A transferred session's banner (SES-5: who is signed in and through which client, sign-out one touch away). */
   banner(session: PageSession, request: Request): string {
     if (!session.transferred) return ""
-    const t = TEXT[pageLocale(request, null, this.#locale)]
+    const t = TEXT[sessionLocale(session, request, this.#locale)]
     const client = session.transferred.clientName ?? hostOf(session.transferred.clientId)
     return `<div role="status" style="padding:8px 12px;border-bottom:1px solid #d2d2d7;font:13px system-ui;display:flex;gap:12px;align-items:center"><span>${escapeHtml(t.banner(session.person.name, client))}</span><form method="post" action="${SIGN_OUT_PATH}" style="margin:0"><button style="font:inherit">${t.signOut}</button></form></div>`
   }
@@ -245,7 +262,7 @@ export class SessionTransfer {
     if (current) return new Response(null, { status: 303, headers: { ...headers, location: row.target } })
     const token = randomToken(32)
     const now = Date.now()
-    await this.#store.set(`sts:${await sha256(token)}`, { person: row.person, grant: row.grant, clientId: row.clientId, clientName: row.clientName, scopes: row.scopes, created: now, seen: now } satisfies Transferred, IDLE_SECONDS)
+    await this.#store.set(`sts:${await sha256(token)}`, { person: row.person, grant: row.grant, clientId: row.clientId, clientName: row.clientName, scopes: row.scopes, locale: row.locale, created: now, seen: now } satisfies Transferred, IDLE_SECONDS)
     return new Response(null, { status: 303, headers: { ...headers, location: row.target, "set-cookie": this.#cookie(token, MAX_SECONDS, request) } })
   }
 

@@ -16,7 +16,7 @@ The package is this repository's root. Versions before 1.0 are prereleases on th
   uploads that as the version's metadata, so it must still be the published one at that moment. `dist/` is
   git-ignored.
 - Entries: `@clegra/sdk`, `@clegra/sdk/signin`, `@clegra/sdk/next`, `@clegra/sdk/node`, `@clegra/sdk/express`,
-  `@clegra/sdk/testing`, `@clegra/sdk/package.json`; the CLI `clegra` (`npx @clegra/sdk check`, `npx @clegra/sdk
+  `@clegra/sdk/page`, `@clegra/sdk/testing`, `@clegra/sdk/package.json`; the CLI `clegra` (`npx @clegra/sdk check`, `npx @clegra/sdk
   init`).
 - Dependencies: `@modelcontextprotocol/server` (the MCP server and its Skills extension), `jose`. Peers: `zod` 4 and
   `next` 15+ (optional: only `@clegra/sdk/next` uses it). No UI library and no `@clegra/ui`.

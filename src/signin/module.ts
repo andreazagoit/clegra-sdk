@@ -22,7 +22,7 @@ import { calculateJwkThumbprint, createLocalJWKSet, decodeJwt, decodeProtectedHe
 
 import { ALL_SCOPES, SCOPES } from "../access"
 import type { App } from "../app"
-import { AuthError, CLIENT_ASSERTION_ALGS, ClientDirectory, ClientMetadataError, clientMetadataUrlProblem, isClientMetadataUrl, redirectUriAllowed, type ClientMetadata, type ClientMetadataTransport } from "../auth"
+import { AuthError, CLIENT_ASSERTION_ALGS, ClientDirectory, ClientMetadataError, clientMetadataUrlProblem, isClientMetadataUrl, redirectUriAllowed, trustedClientOrigins, type ClientMetadata, type ClientMetadataTransport } from "../auth"
 import { randomToken, sha256 } from "../crypto"
 import type { Grant, Person } from "../define"
 import { checkDpopProof, DPOP_ALGS, DpopError } from "../dpop"
@@ -59,6 +59,13 @@ export type SignInOptions = {
   accessTokenSeconds?: number
   /** How long a refresh token lives with `offline_access` (default 30 days); without it, 12 hours from the grant. */
   refreshTokenDays?: number
+  /**
+   * Client origins this app trusts on its own private network (`https://clegra.office.example`): their Client ID
+   * Metadata Documents and key sets may be at a private address or a local name, as a company's own Clegra server
+   * beside the app in its office. Origins only, https (http only on a loopback host outside production). Every other
+   * client keeps the rule: its documents only at public addresses. Default none.
+   */
+  trustedClients?: string[]
   /** For tests: how client metadata documents are fetched. */
   clientMetadata?: ClientMetadataTransport
 }
@@ -133,7 +140,7 @@ function checkUrl(value: string, what: string): URL {
 }
 
 /** A redirect the person cannot verify (ACC-4): a loopback address or a custom scheme. */
-export function unverifiedRedirect(redirect: string): boolean {
+function unverifiedRedirect(redirect: string): boolean {
   try {
     const u = new URL(redirect)
     return u.protocol !== "https:" || LOOPBACK.test(u.hostname)
@@ -160,7 +167,8 @@ export function buildSignIn(app: App, options: SignInOptions, memoryKey: boolean
   const accessSeconds = options.accessTokenSeconds ?? 600
   const longRefreshMs = (options.refreshTokenDays ?? 30) * 24 * 3600_000
   const store = options.store
-  const directory = new ClientDirectory(options.clientMetadata)
+  const trusted = trustedClientOrigins(options.trustedClients)
+  const directory = new ClientDirectory(options.clientMetadata, trusted)
   const memory = { once: (k: string, ttl: number) => store.once(k, ttl), get: (k: string) => store.get(k), set: (k: string, v: unknown, ttl: number | null) => store.set(k, v, ttl) }
   const listeners: ((grant: string) => void | Promise<void>)[] = []
   const active = async (p: Person) => (options.active ? await options.active(p) : true)
@@ -282,7 +290,7 @@ export function buildSignIn(app: App, options: SignInOptions, memoryKey: boolean
     const locale = pageLocale(request, url.searchParams.get("ui_locales"), app.locale)
     // Who asks, first: until the client and its redirect address are known good, nothing is sent anywhere.
     const clientId = q("client_id")
-    const problem = clientMetadataUrlProblem(clientId)
+    const problem = clientMetadataUrlProblem(clientId, trusted)
     if (problem) return errorPage(locale, `client_id must be the address of the client's metadata document (Client ID Metadata Document): ${problem}`)
     let client: ClientMetadata
     try {
@@ -364,7 +372,7 @@ export function buildSignIn(app: App, options: SignInOptions, memoryKey: boolean
         id = String(decodeJwt(form.get("client_assertion")!).sub ?? "")
       } catch {}
     }
-    if (!isClientMetadataUrl(id)) return oauthError("invalid_client", "client_id must be the address of the client's metadata document", 401)
+    if (!isClientMetadataUrl(id, trusted)) return oauthError("invalid_client", "client_id must be the address of the client's metadata document", 401)
     let client: ClientMetadata
     try {
       client = await directory.client(id)

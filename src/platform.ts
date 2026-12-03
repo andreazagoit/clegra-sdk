@@ -2,7 +2,7 @@
 // `@clegra/sdk/next`, `@clegra/sdk/express`). The core imports no module of Node's own.
 
 /** Every address a host name resolves to. */
-export type HostLookup = (host: string) => Promise<string[]>
+type HostLookup = (host: string) => Promise<string[]>
 
 let lookup: HostLookup | null = null
 

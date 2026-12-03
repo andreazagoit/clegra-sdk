@@ -4,7 +4,7 @@
  * (a config written across lines after `export default`, two exports, …) is not edited: init prints the edit.
  */
 
-export type ConfigEdit =
+type ConfigEdit =
   | { kind: "edited"; text: string }
   | { kind: "already"; why: string }
   | { kind: "manual"; why: string; how: string }

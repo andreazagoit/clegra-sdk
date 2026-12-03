@@ -18,11 +18,11 @@ import { initUi } from "./ui"
 
 export { InitError }
 
-export type InitStep = { verb: "create" | "edit" | "skip" | "by hand"; path: string; note?: string; how?: string }
+type InitStep = { verb: "create" | "edit" | "skip" | "by hand"; path: string; note?: string; how?: string }
 
-export type InitResult = { project: Project; steps: InitStep[]; warnings: string[]; next: string[]; code: string | null }
+type InitResult = { project: Project; steps: InitStep[]; warnings: string[]; next: string[]; code: string | null }
 
-export type InitOptions = { cwd: string; dryRun?: boolean; ui?: boolean }
+type InitOptions = { cwd: string; dryRun?: boolean; ui?: boolean }
 
 export function runInit(options: InitOptions): InitResult {
   const root = resolve(options.cwd)

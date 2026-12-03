@@ -80,7 +80,7 @@ export function appNameOf(packageName: unknown): string {
   return /^[a-z][a-z0-9-]{1,39}$/.test(name) ? name : "my-app"
 }
 
-export function titleOf(name: string): string {
+function titleOf(name: string): string {
   return name.split("-").filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ")
 }
 

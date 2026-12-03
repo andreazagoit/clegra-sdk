@@ -16,11 +16,11 @@ import type { Store } from "./store"
 
 export const CONFIRM_PATH = "/confirm/"
 /** CNF-6: at most 5 minutes from issue. */
-export const CONFIRM_SECONDS = 300
+const CONFIRM_SECONDS = 300
 /** How long the first result of a confirmed call is kept for repeats (CNF-6). */
 const RESULT_SECONDS = 3600
 
-export type Pending = {
+type Pending = {
   id: string
   tool: string
   title: string
@@ -84,7 +84,7 @@ const TEXT = {
   },
 } satisfies Record<PageLocale, Record<string, unknown>>
 
-export type ToolError = { code: string; message: string; [k: string]: unknown }
+type ToolError = { code: string; message: string; [k: string]: unknown }
 
 export const toolError = (error: ToolError, extra: CallToolResult["content"] = []): CallToolResult => ({
   isError: true,
@@ -100,7 +100,7 @@ const hostOf = (clientId: string) => {
   }
 }
 
-export type GateInput = {
+type GateInput = {
   tool: string
   title: string
   args: Record<string, unknown>
@@ -114,7 +114,7 @@ export type GateInput = {
   answered: boolean
 }
 
-export type GateOutcome = { run: true; pending: Pending; finish(result: CallToolResult): Promise<void> } | { run: false; result: CallToolResult } | { run: false; ask: { url: string; message: string; requestState: string } }
+type GateOutcome = { run: true; pending: Pending; finish(result: CallToolResult): Promise<void> } | { run: false; result: CallToolResult } | { run: false; ask: { url: string; message: string; requestState: string } }
 
 export class Confirmations {
   readonly #store: Store

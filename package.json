@@ -1,6 +1,6 @@
 {
   "name": "@clegra/sdk",
-  "version": "0.4.0-next.8",
+  "version": "0.4.0-next.9",
   "clegra": {
     "kind": "public",
     "owner": "sdk"
@@ -41,6 +41,7 @@
     "./next": "./src/next/index.ts",
     "./node": "./src/node.ts",
     "./express": "./src/express.ts",
+    "./page": "./src/page.ts",
     "./signin": "./src/signin/index.ts",
     "./testing": "./src/testing.ts",
     "./check": "./src/cli/check.ts",
@@ -105,12 +106,5 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "zod": "4.6.7"
-  },
-  "overrides": {
-    "@better-auth/core": "1.7.7",
-    "better-call": "1.4.0",
-    "@better-auth/utils": "0.4.2",
-    "better-auth": "1.7.7",
-    "@better-auth/oauth-provider": "1.7.7"
   }
 }

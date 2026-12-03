@@ -62,7 +62,7 @@ context that can only navigate cannot use the strong mode (§9.4).
 
 ## 3. Rules
 
-SES-1 to SES-11 are the strong mode. SES-5, SES-6 and SES-10 apply to both modes; SES-4 is the Clerk-compatible
+SES-1 to SES-11 are the strong mode. SES-5, SES-6, SES-10 and SES-18 apply to both modes; SES-4 is the Clerk-compatible
 mode's, and §4 adds the rest of it.
 
 - **SES-1 Its own scope.** `bound_browser_session` is a separate line on the consent page («open this app's pages
@@ -114,6 +114,11 @@ mode's, and §4 adds the rest of it.
   client, target), as [access](access.md) ACC-7.
 - **SES-11 Token exchange.** An app MAY also offer the issuing step as OAuth token exchange (RFC 8693) at its
   token endpoint; the rules above apply unchanged.
+- **SES-18 The person's language.** The client names the language the person chose in it, never the device's or the
+  browser context's, in the tool call's `_meta["io.modelcontextprotocol/acceptLanguage"]`. The app binds it to the
+  code and to the transferred session, and shows every page of that session in it (the first of those languages the
+  app speaks, else the app's own default), whatever the context's `Accept-Language` says. A session from the person's
+  own sign-in keeps the browser's language. Applies to both modes.
 
 ## 4. Clerk-compatible mode, for clients without this profile
 
@@ -170,8 +175,8 @@ From 0.4.0, `serve` implements both modes on top of the app's own login: the sig
 the person's language), refuses over another person's session
 (SES-5), checks who initiated a redeem `POST` (SES-3), and logs every issue and redeem in the access log (SES-10,
 SES-17). The transferred session is the SDK's own cookie (`__Host-clegra-transferred`, 1 hour idle, 8 hours at most,
-ended by revoking the grant); the app's pages read either session with `served.session(request)` and enforce SES-6 on
-their own actions from its `transferred.scopes`. The grant behind it is the sign-in module's, so on a local stack a
+ended by revoking the grant); the app's pages read either session with `served.session(request)`, enforce SES-6 on
+their own actions from its `transferred.scopes`, and speak `transferred.locale` (SES-18: the issuing call's `ctx.locale`). The grant behind it is the sign-in module's, so on a local stack a
 client whose Client ID Metadata Document is http on a loopback host gets its per-person links too, outside production
 only ([auth](../auth.md); [access](access.md), ACC-4). Reference: [the SDK's spec](../spec.md).
 
@@ -237,7 +242,9 @@ by revoking the grant. The Clerk-compatible mode adds the risk of a stolen link,
    keys, exports, webhooks, invitations or permissions, nor confirm a call.
 7. Revoking the grant, or the mode's scope, ends the transferred sessions at once.
 8. Strong mode: the tool is absent from what a model is given; no token appears in any URL, cookie or page.
-9. Clerk-compatible mode: absent unless the app offers it; refused without `browser_session`; a link works once,
+9. A session issued with `acceptLanguage: "it"` shows its pages in Italian even when the context sends
+   `Accept-Language: en`; the app's own sign-in in that context follows `Accept-Language`.
+10. Clerk-compatible mode: absent unless the app offers it; refused without `browser_session`; a link works once,
    for at most 5 minutes, only through the interstitial; the session cannot change the password, multi-factor
    settings or API keys, export the account or invite, and every issue and redeem is logged.
 

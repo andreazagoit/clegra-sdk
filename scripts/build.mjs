@@ -1,13 +1,11 @@
 // The published build: tsc → dist/ (ESM JavaScript, .d.ts, source maps with the sources inlined), the same layout
-// as the package (dist/src, dist/spec/src), so every path a module resolves at run time relative to itself
-// (`../schema/clegra.schema.json`) holds in dist as in the repository. Then:
+// as the package (dist/src). Then:
 //   - relative imports get their ".js": the sources import "./define" for the bundlers and tsx; Node's ESM loader
 //     and `moduleResolution: node16` need the extension (in the .js and in the .d.ts);
-//   - the JSON assets (the manifest's JSON Schema, kinds.json) are copied next to the code that reads them;
 //   - the CLI gets a node shebang and the executable bit.
 // Run: npm run build (also the first step of `npm pack`, scripts/prepack.mjs). dist/ is git-ignored.
 import { execFileSync } from "node:child_process"
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -15,10 +13,8 @@ import { fileURLToPath } from "node:url"
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const dist = join(pkg, "dist")
 
-/** Files copied as they are: read at run time by path relative to the built module, or exported as data. */
-export const ASSETS = []
 /** The CLI, built. */
-export const CLI = "dist/src/cli/index.js"
+const CLI = "dist/src/cli/index.js"
 
 rmSync(dist, { recursive: true, force: true })
 const tsc = createRequire(join(pkg, "package.json")).resolve("typescript/bin/tsc")
@@ -40,11 +36,6 @@ for (const file of walk(dist)) {
     return `${a}${target}${b}`
   })
   if (fixed !== text) writeFileSync(file, fixed)
-}
-
-for (const asset of ASSETS) {
-  mkdirSync(dirname(join(dist, asset)), { recursive: true })
-  copyFileSync(join(pkg, asset), join(dist, asset))
 }
 
 const cli = join(pkg, CLI)

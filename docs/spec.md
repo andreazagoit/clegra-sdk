@@ -125,6 +125,12 @@ const tile = defineWidget({ name: "open-jobs", title: "Open jobs", sizes: ["smal
 Pages are the app's own (any framework). For an app without a site, `serve(app, { pages: "generated" })` draws
 read-only pages for its records and lists (§5).
 
+A page with `frame: true` calls `connectHost()` from `@clegra/sdk/page` once in the browser (with Next.js, in
+`instrumentation-client.ts`): inside a client's frame the client's own shortcuts keep working while the page has the
+focus (web-map PAGE-8); opened on its own it does nothing. A page drawn as HTML on the server, with no bundle,
+carries the same as an inline script: `<script>${HOST_KEYS_SCRIPT}</script>` before `</body>` and `script-src
+${HOST_KEYS_SCRIPT_HASH}` in its CSP (both from `@clegra/sdk`). The generated pages (§5) carry it on their own.
+
 ### 1.4 `defineAgent`: an agent as a skill
 
 ```ts
@@ -283,8 +289,9 @@ The run and the decision are in the access log with the confirmation's id, diges
 With `pages: "generated"`, a `GET` without a bearer token on a record URL draws the record (title, subtitle, status,
 every field), and a `list` page of an entity with `list` a table linking each record. The viewer is the app's own
 session or a transferred one (with its banner); without either the page redirects to `sessions.signInUrl` (else
-`401`). `frame-ancestors` is `clientOrigins` for `frame: true` pages, else `'none'`. They are read-only: changes are
-tools.
+`401`). `frame-ancestors` is `clientOrigins` for `frame: true` pages, else `'none'`; a page clients may frame
+carries `HOST_KEYS_SCRIPT` (PAGE-8), allowed by its hash in `script-src`, and no other script. They are read-only:
+changes are tools.
 
 ## 6. Session transfer
 
@@ -308,9 +315,12 @@ other http the cookie is `clegra-transferred`, `SameSite=Lax`. A redeem `POST` w
 its verifier (`400`; an unknown or used code `410`).
 
 The app's pages read the viewer with `served.session(request)`: `{ person, transferred: null }` for the app's own
-session, `{ person, transferred: { grant, clientId, clientName, scopes } }` for a transferred one. They show
+session, `{ person, transferred: { grant, clientId, clientName, scopes, locale } }` for a transferred one. They show
 `served.banner(session, request)` (who, through which client, «Sign out») and enforce SES-6 on their own actions:
 writes only with `web.write` in `transferred.scopes`, account-security actions only with the app's own session.
+A transferred session's pages are in `transferred.locale` (SES-18): the language of the tool call that issued the code
+(`ctx.locale`, the person's language in the client), never the browser context's `Accept-Language`; the banner and the
+generated pages follow it. The app's own session keeps the browser's.
 
 ## 7. Notifications and activities
 
@@ -373,6 +383,9 @@ deletes expired rows (run it from a cron job). `query(text, params)` is one line
   Catalog, the OAuth metadata, `/oauth/*`, `/session-transfer/*`, `/confirm/*` and `/access/log` to that route;
   `recordProxy({ mount? })` in `proxy.ts` rewrites bearer `GET`s of record paths to it (REC-1), leaving the pages
   alone.
+- `@clegra/sdk/page` (browser): `connectHost(window?)` → `stop()`, PAGE-8's page side (§1.3); `matchCombo(combo,
+  event)` and `parseCombo(combo)` read its key combinations; `HOST_KEYS_READY`, `HOST_KEYS_SET`, `HOST_KEYS_PRESS`
+  name its messages.
 - `@clegra/sdk/testing`: `testClient(served, { token, elicitation?, extensions?, language?, origin? })` speaks revision
   `2026-07-28` to `served.fetch` (`discover`, `listTools`, `call(name, args, { inputResponses?, requestState?, _meta?
   })`, `read`, `readJson`, `listResources`, `listTemplates`, `listSkills`, `rpc`); `confirmOnPage(served, url, cookie,

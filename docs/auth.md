@@ -49,8 +49,11 @@ What it serves:
   it points inside the network. Outside production (`NODE_ENV` is not `production`, read from the app's environment,
   never from the request) a document and its `jwks_uri` on a loopback name (`localhost`, `*.localhost`, `127.0.0.1`,
   `[::1]`) may also be http, fetched without that check, so a client on a local stack
-  (`http://core.localhost:3000/oauth/client.json`) can sign in. In production it is https on a public host, with no
-  option to relax it.
+  (`http://server.localhost:3002/oauth/client.json`) can sign in. In production it is https on a public host, with one
+  exception the app's operator names: `trustedClients`, a list of client origins (`https://clegra.office.example`,
+  origins only, https) on the app's own private network, such as a company's own workspace server installed beside
+  the app. A document and its `jwks_uri` at exactly one of those origins may be at a private address or a local name;
+  every other client keeps the public-host rule. A malformed entry stops `signIn` at start.
 - **Scopes** are the access profile's: `web.read`, `web.write`, `web.irreversible`, `bound_browser_session`,
   `browser_session` (only when the app sets `sessionTransfer: { link: true }`, else `invalid_scope`),
   `offline_access`. A request with none gets `web.read`; a grant holds only what was asked (ACC-1).

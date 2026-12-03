@@ -11,7 +11,7 @@ import type { Project } from "./project"
  */
 
 /** The package and the range init adds: the @clegra/ui this SDK is checked with (`npm run pack:check`). */
-export const UI_PACKAGE = "@clegra/ui"
+const UI_PACKAGE = "@clegra/ui"
 export const UI_RANGE = "^0.1.0-next.15"
 
 /**
@@ -44,7 +44,7 @@ export function uiDependencies(): Record<string, string> {
 
 export const UI_IMPORT = '@import "@clegra/ui/styles.css";'
 
-export type UiStep = { verb: "edit" | "skip" | "by hand"; path: string; note?: string; how?: string }
+type UiStep = { verb: "edit" | "skip" | "by hand"; path: string; note?: string; how?: string }
 
 export function initUi(project: Project, write: boolean, peers: Record<string, string> = uiDependencies()): { steps: UiStep[]; warnings: string[]; install: boolean } {
   const steps: UiStep[] = []

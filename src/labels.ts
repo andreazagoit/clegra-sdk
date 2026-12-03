@@ -12,13 +12,3 @@ export function localize(label: Label | undefined, locale: string | undefined, f
   for (const l of tries) if (typeof label[l] === "string") return label[l]
   return Object.values(label)[0] ?? ""
 }
-
-/** A label as the card carries it: always a map, so a host never guesses the language of a bare string. */
-export function labelMap(label: Label | undefined, fallback: string): Record<string, string> | undefined {
-  if (label === undefined) return undefined
-  return typeof label === "string" ? { [fallback]: label } : { ...label }
-}
-
-export function isLabel(value: unknown): value is Label {
-  return typeof value === "string" || (typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "string"))
-}

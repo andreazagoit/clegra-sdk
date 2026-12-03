@@ -21,13 +21,13 @@ import type { Label } from "./labels"
  */
 
 export const A2UI_MIME_TYPE = "application/a2ui+json"
-export const A2UI_VERSION = "1.0"
+const A2UI_VERSION = "1.0"
 
 /** One A2UI 1.0 message: `createSurface`, `updateComponents`, `updateDataModel` or `deleteSurface`, with `version: "1.0"`. */
 export type A2uiMessage = { readonly version: "1.0" } & { readonly [key: string]: unknown }
 
 /** A template's name: its resource is `a2ui://<name>`. */
-export const A2UI_TEMPLATE_NAME = /^[A-Za-z0-9._~-]{1,100}$/
+const A2UI_TEMPLATE_NAME = /^[A-Za-z0-9._~-]{1,100}$/
 
 export type A2uiTemplateConfig = {
   name: string

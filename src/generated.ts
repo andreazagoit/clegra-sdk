@@ -1,9 +1,10 @@
 import type { App } from "./app"
 import type { SessionReader } from "./confirm"
 import type { Context, EntityHandle, Grant, PageHandle } from "./define"
+import { HOST_KEYS_SCRIPT, HOST_KEYS_SCRIPT_HASH } from "./host-keys-script"
 import { localize } from "./labels"
-import type { PageSession } from "./session"
-import { escapeHtml, pageLocale } from "./signin/pages"
+import { sessionLocale, type PageSession } from "./session"
+import { escapeHtml } from "./signin/pages"
 
 /**
  * GENERATED PAGES, for an app without a site of its own (`serve(app, { pages: "generated" })`): a record at its web
@@ -38,9 +39,12 @@ function grantOf(session: PageSession): Grant {
 const frame = (allowed: boolean, origins: string[]) => (allowed && origins.length ? origins.join(" ") : "'none'")
 
 function html(input: Input, title: string, body: string, framable: boolean, status = 200): Response {
-  const lang = pageLocale(input.request, null, input.app.locale)
+  const lang = sessionLocale(input.session, input.request, input.app.locale)
   const banner = input.session ? input.banner(input.session) : ""
-  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>${banner}<main>${body}</main></body></html>`, {
+  // A page a client may frame passes the client's keys back to it (web-map PAGE-8).
+  const framed = framable && input.clientOrigins.length > 0
+  const script = framed ? `<script>${HOST_KEYS_SCRIPT}</script>` : ""
+  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>${banner}<main>${body}</main>${script}</body></html>`, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -48,7 +52,7 @@ function html(input: Input, title: string, body: string, framable: boolean, stat
       vary: "Cookie, Authorization",
       "x-content-type-options": "nosniff",
       "referrer-policy": "same-origin",
-      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors ${frame(framable, input.clientOrigins)}`,
+      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data:;${framed ? ` script-src ${HOST_KEYS_SCRIPT_HASH};` : ""} form-action 'self'; base-uri 'none'; frame-ancestors ${frame(framable, input.clientOrigins)}`,
     },
   })
 }

@@ -5,6 +5,7 @@ import { z } from "zod"
 
 import { agentDigest } from "./agents"
 import { defineApp } from "./app"
+import { HOST_KEYS_SCRIPT, HOST_KEYS_SCRIPT_HASH } from "./host-keys-script"
 import { defineAgent, defineBadge, defineEntity, definePage, defineTool, defineWidget } from "./define"
 import { serve, type ServedApp } from "./server"
 import { devSignIn } from "./signin/dev"
@@ -14,7 +15,7 @@ import { confirmOnPage, testClient } from "./testing"
 const ORIGIN = "http://localhost:3000"
 type Job = { id: string; title: string; status: "open" | "done"; customer: string; owner: string; version: number }
 
-function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetch } = {}) {
+function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetch; clientOrigins?: string[] } = {}) {
   const jobs = new Map<string, Job>([
     ["1", { id: "1", title: "Replace boiler", status: "open", customer: "Harbor Supplies Ltd", owner: "ada", version: 1 }],
     ["2", { id: "2", title: "Paint the hall", status: "open", customer: "North Office", owner: "bob", version: 1 }],
@@ -125,7 +126,7 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     sessionTransfer: { link: options.link ?? false },
   })
   const signIn = devSignIn(app, { issuer: ORIGIN, people: [{ id: "ada", name: "Ada" }, { id: "bob", name: "Bob" }], code: "CODE1234" })
-  const served = serve(app, { origin: ORIGIN, auth: { signIn }, store: new MemoryStore(), confirmWaitMs: options.waitMs ?? 0, pages: "generated", events: { fetch: options.fetch ?? (async (_u, init) => (pings.push(JSON.parse(String(init?.body))), new Response(null, { status: 204 }))) } })
+  const served = serve(app, { origin: ORIGIN, auth: { signIn }, store: new MemoryStore(), confirmWaitMs: options.waitMs ?? 0, pages: "generated", ...(options.clientOrigins ? { clientOrigins: options.clientOrigins } : {}), events: { fetch: options.fetch ?? (async (_u, init) => (pings.push(JSON.parse(String(init?.body))), new Response(null, { status: 204 }))) } })
   return { app, served, signIn, jobs, pings, sentCount: () => sent }
 }
 
@@ -189,6 +190,19 @@ describe("web-map", () => {
     // Without a bearer token: the page (here the generated one, behind the app's sign-in).
     const page = await served.fetch(new Request(`${ORIGIN}/jobs/1`))
     assert.equal(page.status, 303)
+  })
+
+  test("a generated page a client may frame passes the client's keys back (PAGE-8): the script, allowed by its hash", async () => {
+    const framed = fixture({ clientOrigins: ["https://clegra.example"] })
+    const page = await framed.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie: await login(framed.served, "ada") } }))
+    assert.equal(page.status, 200)
+    assert.ok((await page.text()).includes(`<script>${HOST_KEYS_SCRIPT}</script></body>`))
+    assert.match(page.headers.get("content-security-policy") ?? "", new RegExp(`script-src ${HOST_KEYS_SCRIPT_HASH.replace(/[+/=]/g, "\\$&")};.*frame-ancestors https://clegra.example`))
+    // Not framable (no client origins): no script, no script-src.
+    const alone = fixture()
+    const plain = await alone.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie: await login(alone.served, "ada") } }))
+    assert.ok(!(await plain.text()).includes("<script"))
+    assert.doesNotMatch(plain.headers.get("content-security-policy") ?? "", /script-src/)
   })
 
   test("a tool takes the record's URL or its bare id; results link records and say what changed", async () => {
@@ -439,6 +453,19 @@ describe("session transfer", () => {
     const page = await f.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie } }))
     assert.equal(page.status, 200)
     assert.match(await page.text(), /Signed in as Ada through/)
+  })
+
+  test("a transferred session speaks the issuing call's language, not the browser's (SES-18)", async () => {
+    const f = fixture()
+    const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }), language: "it" })
+    const cookie = await transferBound(f.served, c, `${ORIGIN}/jobs/1`)
+    const request = new Request(`${ORIGIN}/jobs/1`, { headers: { cookie, "accept-language": "en-GB,en;q=0.9" } })
+    const session = await f.served.session(request)
+    assert.equal(session?.transferred?.locale, "it")
+    const page = await f.served.fetch(request)
+    const html = await page.text()
+    assert.match(html, /<html lang="it">/)
+    assert.match(html, /Accesso come Ada tramite/)
   })
 
   test("strong mode: a copied URL without its verifier is useless (no interstitial, no continue)", async () => {

@@ -1,0 +1,10 @@
+// PAGE-8'S PAGE SIDE AS AN INLINE SCRIPT (web-map PAGE-8; `connectHost()` of `@clegra/sdk/page` is the same for a page
+// with a bundle of its own). For a page drawn as HTML on the server: `<script>${HOST_KEYS_SCRIPT}</script>` before
+// `</body>`, and `script-src ${HOST_KEYS_SCRIPT_HASH}` in its Content-Security-Policy. The SDK's generated pages carry
+// it when a client may frame them. Plain JavaScript written once here, so its hash is fixed (host-keys-script.test.ts
+// checks it).
+
+export const HOST_KEYS_SCRIPT = String.raw`(function(){var w=window,p=w.parent;if(!p||p===w)return;var owned=[],host=null,R=/^(ctrl\+)?(alt\+)?(shift\+)?(meta\+)?([a-z0-9]+|[^a-z0-9\s])$/;function parse(c){if(typeof c!=="string"||c.length>40)return null;var m=R.exec(c);return m&&(m[1]||m[2]||m[4])?{ctrl:!!m[1],alt:!!m[2],shift:!!m[3],meta:!!m[4],key:m[5]}:null}function match(k,e){if(e.isComposing||e.metaKey!==k.meta||e.ctrlKey!==k.ctrl||e.altKey!==k.alt)return false;var c=e.code||"";if(/^[a-z0-9]$/.test(k.key)){var d=c.indexOf("Key")===0?c.slice(3).toLowerCase():c.indexOf("Digit")===0?c.slice(5):e.key.toLowerCase();return d===k.key&&e.shiftKey===k.shift}if(k.key.length>1)return e.key.toLowerCase()===k.key&&e.shiftKey===k.shift;return e.key===k.key&&(k.shift?e.shiftKey:true)}w.addEventListener("message",function(e){var d=e.data;if(e.source!==p||!d||d.type!=="com.clegra/host-keys.set"||!Array.isArray(d.keys))return;host=e.origin;owned=[];d.keys.slice(0,200).forEach(function(s){var k=parse(s);if(k)owned.push({keys:s,k:k})})});w.addEventListener("keydown",function(e){if(!host)return;for(var i=0;i<owned.length;i++)if(match(owned[i].k,e)){e.preventDefault();e.stopPropagation();p.postMessage({type:"com.clegra/host-keys.press",keys:owned[i].keys},host);return}},{capture:true});p.postMessage({type:"com.clegra/host-keys.ready"},"*")})()`
+
+/** The CSP source that allows `HOST_KEYS_SCRIPT` inline: `'sha256-…'` of its text. */
+export const HOST_KEYS_SCRIPT_HASH = "'sha256-j69E46g+7A7r689KAPM9WfaZk2ShK5qilDv5Itq9SXs='"

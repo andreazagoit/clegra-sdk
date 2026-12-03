@@ -105,6 +105,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
 Frames: a page with `frame: true` may be framed by the client origins you give `serve(app, { clientOrigins })`; send
 `Content-Security-Policy: frame-ancestors <those origins>` on it yourself (other pages `'none'`).
+In a client's frame the page has the keyboard, so the client's shortcuts (its assistant, its apps) would stop there:
+one file passes them on (web-map PAGE-8), and does nothing when the page is opened on its own.
+
+```ts
+// instrumentation-client.ts
+import { connectHost } from "@clegra/sdk/page"
+
+connectHost()
+```
 
 ## A day to ship
 

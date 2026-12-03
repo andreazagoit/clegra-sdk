@@ -131,7 +131,7 @@ export function formActionSource(address: string): string | null {
  * A page's security headers: no script unless a nonce is given, framable only by `frameAncestors`, forms posted to
  * the page's own origin, plus `formTargets` (sources from `formActionSource`) where a form's answer redirects.
  */
-export function pageHeaders(frameAncestors: string[], nonce?: string, formTargets: string[] = []): Record<string, string> {
+function pageHeaders(frameAncestors: string[], nonce?: string, formTargets: string[] = []): Record<string, string> {
   const ancestors = frameAncestors.length ? frameAncestors.join(" ") : "'none'"
   const formAction = ["'self'", ...new Set(formTargets)].join(" ")
   return {
