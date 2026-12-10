@@ -5,8 +5,14 @@ import type { Label } from "./labels"
 
 declare module "zod" {
   interface GlobalMeta {
-    /** An input's label for people (flows FLW-20), translated: served as the JSON Schema `title` in the caller's language. */
+    /**
+     * A label for people, translated. An input's (flows FLW-20): served as the JSON Schema `title` in the caller's
+     * language. A record's field (an entity's schema): the field's name on the generated pages, which show only the
+     * fields that have one (./fields.ts).
+     */
     label?: Label
+    /** An enum's values in words for people, per value (a record's field on the generated pages, an input's options). */
+    values?: Readonly<Record<string, Label>>
   }
 }
 
@@ -80,7 +86,13 @@ export type EntityConfig<S extends z.ZodObject> = {
   description?: Label
   /** The record's web URL relative to the app's origin, a URI Template (`/jobs/{id}`): every variable is a field of the record. */
   path: string
+  /**
+   * The record's JSON. A field with a `label` (`.meta({ label: { en, it } })`) is shown to people on the generated pages
+   * under that name, its value written by its type (`z.iso.date()`, `z.boolean()`, an enum with `.meta({ values })`…);
+   * a field without one (an id, an internal code, a raw value beside its words) is for clients and models only.
+   */
   schema: S
+  /** The card's roles; with the generated pages, subtitle, status, date and amount must name fields with a label. */
   card: Card<Extract<keyof z.infer<S>, string>>
   /** One record by its template's variables, as the caller may see it: null when there is none or they may not see it. */
   get(vars: Record<string, string>, ctx: Context): Promise<z.infer<S> | null> | z.infer<S> | null

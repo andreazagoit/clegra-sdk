@@ -24,7 +24,14 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     name: "job",
     title: { en: "Job", it: "Lavoro" },
     path: "/jobs/{id}",
-    schema: z.object({ id: z.string(), title: z.string(), status: z.enum(["open", "done"]), customer: z.string(), owner: z.string(), version: z.number() }),
+    schema: z.object({
+      id: z.string(),
+      title: z.string().meta({ label: { en: "Title", it: "Titolo" } }),
+      status: z.enum(["open", "done"]).meta({ label: { en: "Status", it: "Stato" }, values: { open: { en: "Open", it: "Aperto" }, done: { en: "Done", it: "Fatto" } } }),
+      customer: z.string().meta({ label: { en: "Customer", it: "Cliente" } }),
+      owner: z.string().meta({ label: { en: "Owner", it: "Responsabile" } }),
+      version: z.number(),
+    }),
     card: { title: "title", subtitle: "customer", status: "status" },
     get: ({ id }) => jobs.get(id!) ?? null,
     list: () => ({ rows: [...jobs.values()] }),
@@ -205,6 +212,27 @@ describe("web-map", () => {
     const plain = await alone.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie: await login(alone.served, "ada") } }))
     assert.ok(!(await plain.text()).includes("<script"))
     assert.doesNotMatch(plain.headers.get("content-security-policy") ?? "", /script-src/)
+  })
+
+  test("the generated pages show the labelled fields in the person's language, never ids or raw values", async () => {
+    const f = fixture({ clientOrigins: ["https://clegra.example"] })
+    const cookie = await login(f.served, "ada")
+    const record = await (await f.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie, "accept-language": "it-IT,it;q=0.9" } }))).text()
+    assert.match(record, /<html lang="it">/)
+    assert.match(record, /<h1>Replace boiler<\/h1><p class="sub">Harbor Supplies Ltd<\/p><span class="s">Aperto<\/span>/)
+    assert.match(record, /<dt>Responsabile<\/dt><dd>ada<\/dd>/)
+    // Unlabelled fields (the id, the version) and the head's fields stay out of the table.
+    assert.doesNotMatch(record, /<dt>(id|version|Cliente|Titolo|Stato)<\/dt>/)
+    const list = await (await f.served.fetch(new Request(`${ORIGIN}/jobs`, { headers: { cookie, "accept-language": "en" } }))).text()
+    assert.match(list, /<thead><tr><th>Title<\/th><th>Customer<\/th><th>Status<\/th><\/tr><\/thead>/)
+    assert.match(list, /<td>Harbor Supplies Ltd<\/td><td>Open<\/td>/)
+    assert.doesNotMatch(list, /customer|status</)
+  })
+
+  test("the generated pages refuse to serve a column without a label", () => {
+    const e = defineEntity({ name: "x", title: "X", path: "/x/{id}", schema: z.object({ id: z.string(), t: z.string(), raw: z.string() }), card: { title: "t", subtitle: "raw" }, get: () => null, list: () => ({ rows: [] }) })
+    const app = defineApp({ name: "xx", title: "X", description: "X", version: "1", entities: [e] })
+    assert.throws(() => serve(app, { origin: ORIGIN, auth: { signIn: devSignIn(app, { issuer: ORIGIN, people: [{ id: "ada", name: "Ada" }], code: "CODE1234" }) }, pages: "generated" }), /card\.subtitle "raw" has no label/)
   })
 
   test("a tool takes the record's URL or its bare id; results link records and say what changed", async () => {

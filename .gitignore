@@ -1,7 +1,7 @@
 node_modules/
 # npm pack / npm publish: the build (scripts/build.mjs) and the repository's package.json while the published one is
 # swapped in (scripts/prepack.mjs, put back by scripts/postpack.mjs).
-dist/
+/dist/
 .package.repo.json
 # Tarballs made for other projects (npm pack --pack-destination tarballs).
 /tarballs/
@@ -16,4 +16,4 @@ next-env.d.ts
 !.env.example
 .vercel/
 # The @clegra/ui tarball the pack check installs (scripts/pack-check.mjs, section 6).
-vendor/
+/vendor/

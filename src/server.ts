@@ -11,8 +11,9 @@ import { isProduction, env } from "./env"
 import { EventError, Events, EVENTS_EXTENSION } from "./events"
 import { localize } from "./labels"
 import { declaresFlows, FLOWS, FLOWS_REVISION, flowCallOf, labelledSchema, toolFlowMeta, triggersMeta } from "./flows"
+import { cardLabelProblems } from "./fields"
 import { renderList, renderRecord } from "./generated"
-import { boundTool, hasModeScope, linkTool, MARKER, modeScope, REVISION, SESSION_PATH, sessionOutput, SessionTransfer, type PageSession } from "./session"
+import { boundTool, hasModeScope, linkTool, MARKER, modeScope, REVISION, SESSION_PATH, sessionLocale, sessionOutput, SessionTransfer, type PageSession } from "./session"
 import type { SignIn } from "./signin/module"
 import { MemoryStore, type Store } from "./store"
 import { expand, match, pathVars } from "./template"
@@ -82,7 +83,10 @@ export type ServeOptions = {
   clientOrigins?: string[]
   /** CNF-7: how long a retried confirmed call waits for the person (default 25 000 ms). */
   confirmWaitMs?: number
-  /** Generated pages for records and lists (for an app without a site of its own), default false. */
+  /**
+   * Generated pages for records and lists (for an app without a site of its own), default false. They show each
+   * record's labelled fields (./fields.ts); every card role a list shows as a column must name one.
+   */
   pages?: "generated" | false
   /** Webhook delivery of events: the fetch it uses (tests). */
   events?: { fetch?: typeof fetch }
@@ -170,6 +174,10 @@ export function serve(app: App, options: ServeOptions): ServedApp {
   const configured = options.origin ?? env().CLEGRA_PUBLIC_URL
   const fixedOrigin = configured ? normaliseOrigin(configured, options.origin ? "origin" : "CLEGRA_PUBLIC_URL") : null
   if (!fixedOrigin && isProduction()) throw new Error("serve: give the app's public origin (`origin` or CLEGRA_PUBLIC_URL): in production it is never taken from a request")
+  if (options.pages === "generated") {
+    const problems = [...app.entities.values()].flatMap(cardLabelProblems)
+    if (problems.length) throw new Error(`serve: the generated pages need a label on every field they show as a column:\n${problems.join("\n")}`)
+  }
   const store = options.store ?? new MemoryStore()
   if (!options.store && isProduction()) console.warn(`[${app.name}] serve: no store given: confirmations and transferred sessions live in this process only`)
   const signIn = "signIn" in options.auth ? options.auth.signIn : null
@@ -628,7 +636,7 @@ export function serve(app: App, options: ServeOptions): ServedApp {
         if (/^(Bearer|DPoP)\s/i.test(request.headers.get("authorization") ?? "")) return recordRoute(request, origin, e, vars)
         if (options.pages === "generated") {
           const session = await transfer.session(request)
-          return renderRecord({ app, entity: e, vars, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? app.locale, origin, new Set()) })
+          return renderRecord({ app, entity: e, vars, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? sessionLocale(session, request, app.locale), origin, new Set()) })
         }
       }
       if (options.pages === "generated") {
@@ -636,7 +644,7 @@ export function serve(app: App, options: ServeOptions): ServedApp {
           if (p.config.role !== "list" || !p.config.entity?.config.list) continue
           if (!match(origin + p.config.path.replace(/\{[?&][^}]*\}/g, ""), origin + path)) continue
           const session = await transfer.session(request)
-          return renderList({ app, page: p, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? app.locale, origin, new Set()), urlOf: (e, r) => urlOf(e, r, origin) })
+          return renderList({ app, page: p, request, origin, session, banner: (s) => transfer.banner(s, request), sessions: auth.sessions, clientOrigins, context: (g) => context(g, session?.transferred?.locale ?? sessionLocale(session, request, app.locale), origin, new Set()), urlOf: (e, r) => urlOf(e, r, origin) })
         }
       }
     }

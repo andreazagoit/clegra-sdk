@@ -33,8 +33,17 @@ const job = defineEntity({
   title: { en: "Job", it: "Lavoro" },
   plural: "Jobs",                                  // optional
   path: "/jobs/{id}",                              // URI Template on the app's origin: the record's web URL
-  schema: z.object({ id: z.string(), title: z.string(), status: z.enum(["open", "done"]), customer: z.string() }),
-  card: { title: "title", subtitle: "customer", status: "status" },    // REC-4 roles: title, subtitle, status, amount, date
+  schema: z.object({
+    id: z.string(),                                // no label: for clients and models only
+    title: z.string().meta({ label: { en: "Title", it: "Titolo" } }),
+    status: z.enum(["open", "done"]).meta({
+      label: { en: "Status", it: "Stato" },
+      values: { open: { en: "Open", it: "Aperto" }, done: { en: "Done", it: "Fatto" } },
+    }),
+    customer: z.string().meta({ label: { en: "Customer", it: "Cliente" } }),
+    due: z.iso.date().meta({ label: { en: "Due", it: "Consegna" } }),
+  }),
+  card: { title: "title", subtitle: "customer", status: "status", date: "due" }, // REC-4 roles: title, subtitle, status, amount, date
   get: ({ id }, ctx) => jobs.find(ctx.person, id),                     // the record as this person may see it, or null
   list: (query, ctx) => jobs.list(ctx.person, query),                  // optional: { text?, cursor?, limit } → { rows, next? }
   contents: [{ type: "contact", fields: { name: "/customer" } }],      // optional, flows: the record as standard contents
@@ -46,6 +55,13 @@ const job = defineEntity({
   The record's URL is the app's origin + the expanded path ([web-map](extensions/web-map.md) REC-1, REC-2).
 - `get` receives the path variables. It is what `resources/read`, the bearer `GET` and every `on: "record"` tool use.
   Return `null` when the record does not exist or this person may not see it (ORG-4).
+- **Fields for people.** A field with a `label` (zod's `.meta({ label })`: one text, or a map per locale) is one a
+  person sees, under that name, on the generated pages (§5); a field without one (an id, an internal code, a raw value
+  beside its words, another app's URL) stays in the record's JSON for clients and models. The value is written by the
+  field's type in the person's language: `z.boolean()` as «Yes» / «No», a number with the locale's separators,
+  `z.iso.date()` as a date, `z.iso.datetime()` and `z.date()` as a date and time, an enum's value by its `values`
+  (`.meta({ values: { open: { en: "Open", it: "Aperto" } } })`, else the value itself), a list joined by commas.
+  `.meta()` may sit inside or outside `.optional()` and `.nullable()`.
 
 ### 1.2 `defineTool`: what agents and clients call
 
@@ -291,8 +307,15 @@ The run and the decision are in the access log with the confirmation's id, diges
 
 ## 5. Generated pages
 
-With `pages: "generated"`, a `GET` without a bearer token on a record URL draws the record (title, subtitle, status,
-every field), and a `list` page of an entity with `list` a table linking each record. The viewer is the app's own
+With `pages: "generated"`, a `GET` without a bearer token on a record URL draws the record: its title, subtitle and
+status (the card's roles) at the top, then every other field with a label (§1.1) under its label, its value written
+for the person; fields without a label and empty values are left out. A `list` page of an entity with `list` draws a
+table linking each record by its title, with a column per other card role (subtitle, status, date, amount) headed by
+its field's label; on a narrow screen each row is the title over its other values. `serve` refuses an app whose card
+names a field with no label for one of those columns. The pages are in the person's language (a transferred
+session's, else the browser's `Accept-Language`, else the app's) and wear Clegra's design system (@clegra/ui's
+colours, type and radii, light and dark), with no script but the one below and no UI library; so do the sign-in,
+consent and confirmation pages and the transferred session's bar. The viewer is the app's own
 session or a transferred one (with its banner); without either the page redirects to `sessions.signInUrl` (else
 `401`). `frame-ancestors` is `clientOrigins` for `frame: true` pages, else `'none'`; a page clients may frame
 carries `HOST_KEYS_SCRIPT` (PAGE-8), allowed by its hash in `script-src`, and no other script. They are read-only:

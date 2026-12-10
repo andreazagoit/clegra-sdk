@@ -7,6 +7,7 @@ import type { SessionReader } from "./confirm"
 import { readCookie, secureContext } from "./signin/cookies"
 import { escapeHtml, hidden, page, pageLocale, type PageLocale } from "./signin/pages"
 import type { Store } from "./store"
+import { BAR_STYLE } from "./style"
 
 /**
  * SESSION TRANSFER (profile). The person signed in once, in the system browser, when they connected the app to a
@@ -192,7 +193,7 @@ export class SessionTransfer {
     if (!session.transferred) return ""
     const t = TEXT[sessionLocale(session, request, this.#locale)]
     const client = session.transferred.clientName ?? hostOf(session.transferred.clientId)
-    return `<div role="status" style="padding:8px 12px;border-bottom:1px solid #d2d2d7;font:13px system-ui;display:flex;gap:12px;align-items:center"><span>${escapeHtml(t.banner(session.person.name, client))}</span><form method="post" action="${SIGN_OUT_PATH}" style="margin:0"><button style="font:inherit">${t.signOut}</button></form></div>`
+    return `<style>${BAR_STYLE}</style><div class="clegra-bar" role="status"><span>${escapeHtml(t.banner(session.person.name, client))}</span><form method="post" action="${SIGN_OUT_PATH}"><button>${t.signOut}</button></form></div>`
   }
 
   #initiatorAllowed(request: Request): boolean {

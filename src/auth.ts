@@ -384,10 +384,12 @@ async function fetchPublicJson(address: string, transport: ClientMetadataTranspo
     response = await (transport.fetch ?? fetch)(address, { method: "GET", redirect: "error", credentials: "omit", headers: { accept: "application/json" }, signal: AbortSignal.timeout(CLIENT_METADATA_TIMEOUT_MS) })
     // A redirect could lead inside the network after the host was checked. `redirect: "error"` already refuses it; this is for a fetch that does not.
     if (response.redirected || response.status !== 200) {
+      // best-effort: the body is dropped on a refusal already being thrown.
       void response.body?.cancel().catch(() => {})
       throw new ClientMetadataError(`the client's ${what} answered ${response.redirected ? "with a redirect" : response.status} (it must answer 200, without redirects)`)
     }
     if (!/^application\/([\w.!#$&^-]+\+)?json\s*(;|$)/i.test(response.headers.get("content-type") ?? "")) {
+      // best-effort: the body is dropped on a refusal already being thrown.
       void response.body?.cancel().catch(() => {})
       throw new ClientMetadataError(`the client's ${what} is not served as JSON (content-type application/json)`)
     }
@@ -409,6 +411,7 @@ async function fetchPublicJson(address: string, transport: ClientMetadataTranspo
 async function readCapped(response: Response, max: number, what: string): Promise<string> {
   const tooLarge = () => new ClientMetadataError(`the client's ${what} is larger than ${max / 1024} KB`)
   if (Number(response.headers.get("content-length") ?? 0) > max) {
+    // best-effort: the body is dropped on a refusal already being thrown.
     void response.body?.cancel().catch(() => {})
     throw tooLarge()
   }
@@ -421,6 +424,7 @@ async function readCapped(response: Response, max: number, what: string): Promis
     if (done) break
     size += value.byteLength
     if (size > max) {
+      // best-effort: the body is dropped on a refusal already being thrown.
       void reader.cancel().catch(() => {})
       throw tooLarge()
     }
@@ -470,6 +474,7 @@ export class ClientDirectory {
       } else entry.until = Date.now() + cacheSeconds * 1000
       return metadata
     })
+    // best-effort: marks the kept promise handled; every caller gets the same promise and its error.
     entry.result.catch(() => {})
     this.#clients.set(clientId, entry)
     return entry.result
@@ -489,6 +494,7 @@ export class ClientDirectory {
       entry.until = Date.now() + Math.min(cacheSeconds, CLIENT_JWKS_CACHE_SECONDS) * 1000
       return jwks
     })
+    // best-effort: marks the kept promise handled; every caller gets the same promise and its error.
     entry.result.catch(() => {})
     this.#keySets.set(uri, entry)
     return entry.result

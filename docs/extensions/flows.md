@@ -27,8 +27,8 @@ This extension is what an app says so that a host can use it in flows:
   run with nobody present, the default map from standard contents to its inputs (`accepts`), and what its result
   gives the blocks after it (`returns`).
 - **Buttons** (on the tool): ready-made flows that end in this tool, drawn where the person is: under an email
-  conversation in the host's Mail, on another app's record, or on content of a type. «Crea preventivo» («Create
-  quote») under an email is one.
+  conversation in the host's Mail, on another app's record, or on content of a type. «Create quote» under an email
+  is one.
 - **Contents** (on the record template): what the app's records are as standard contents.
 - **Triggers** (on the notification event type): which of the app's notification types a flow can start on, and
   the record fields a person may filter on.
@@ -51,21 +51,21 @@ tools, record templates and the notification event type, read with `tools/list`,
 **A block, with its buttons**, on the tool:
 
 ```json
-{ "name": "create_quote", "title": "Crea preventivo",
+{ "name": "create_quote", "title": "Create quote",
   "inputSchema": { "type": "object", "additionalProperties": false, "required": ["customer", "lines"], "properties": {
-    "customer": { "type": "string", "title": "Cliente" },
-    "subject":  { "type": "string", "title": "Oggetto" },
-    "lines":    { "type": "array", "title": "Righe", "items": { "type": "object", "additionalProperties": false,
+    "customer": { "type": "string", "title": "Customer" },
+    "subject":  { "type": "string", "title": "Subject" },
+    "lines":    { "type": "array", "title": "Lines", "items": { "type": "object", "additionalProperties": false,
                   "required": ["description", "quantity"], "properties": {
-                    "description": { "type": "string", "title": "Descrizione" },
-                    "quantity": { "type": "number", "title": "Quantità" },
-                    "price": { "type": "number", "title": "Prezzo" } } } },
-    "notes":    { "type": "string", "title": "Note" },
-    "source_url": { "type": "string", "title": "Collegamento all'origine" } } },
+                    "description": { "type": "string", "title": "Description" },
+                    "quantity": { "type": "number", "title": "Quantity" },
+                    "price": { "type": "number", "title": "Price" } } } },
+    "notes":    { "type": "string", "title": "Notes" },
+    "source_url": { "type": "string", "title": "Link to the source" } } },
   "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
   "_meta": { "com.clegra/flows": {
     "block": {
-      "title": "Crea preventivo",
+      "title": "Create quote",
       "icon": "https://erp.example.com/icons/quote.svg",
       "unattended": true,
       "accepts": [
@@ -76,11 +76,11 @@ tools, record templates and the notification event type, read with `tools/list`,
         { "type": "record", "fields": { "url": "/quote/url", "name": "/quote/code" } } ]
     },
     "buttons": [
-      { "id": "quote-from-mail", "title": "Crea preventivo",
+      { "id": "quote-from-mail", "title": "Create quote",
         "on": { "builtin": "mail", "content": "conversation" },
         "prepare": "clegra", "hint": "Find the customer and the items asked for; one line per item.",
         "confirm": true },
-      { "id": "quote-from-job", "title": "Crea preventivo",
+      { "id": "quote-from-job", "title": "Create quote",
         "on": { "url": "https://jobs.example.com/mcp", "recordType": "job" },
         "prepare": "map", "map": { "customer": "/customer/name", "subject": "/title", "lines": "/materials" },
         "urlInput": "source_url" } ] } } }
@@ -119,9 +119,9 @@ The tool called is always the tool that carries the declaration.
 ```json
 { "name": "com.clegra.app.notification", "…": "…",
   "_meta": { "com.clegra/flows": { "triggers": [
-    { "type": "order.created", "title": "Nuovo ordine", "recordType": "order",
-      "filters": [ { "field": "/customer/name", "title": "Cliente", "kind": "text" },
-                   { "field": "/total", "title": "Totale", "kind": "number" } ] } ] } } }
+    { "type": "order.created", "title": "New order", "recordType": "order",
+      "filters": [ { "field": "/customer/name", "title": "Customer", "kind": "text" },
+                   { "field": "/total", "title": "Total", "kind": "number" } ] } ] } } }
 ```
 
 | Member | Meaning |
@@ -227,17 +227,17 @@ of MCP is final (open point). A receiver of `record` gets a reference and MUST N
 
 ## 5. A complete example
 
-1. *A button.* The person reads an email conversation in the host's Mail. Under the sender the host draws «Crea
-   preventivo» with the ERP's icon (the ERP's `quote-from-mail` button).
+1. *A button.* The person reads an email conversation in the host's Mail. Under the sender the host draws «Create
+   quote» with the ERP's icon (the ERP's `quote-from-mail` button).
 2. The press starts a run. Its AI step reads the conversation (marked as a third party's words) and the ERP's read
    tools, asks the person what it cannot find, and proposes the quote in the ERP's own words.
-3. The confirmation block shows the proposal; the person presses «Crea preventivo». The host calls `create_quote`
+3. The confirmation block shows the proposal; the person presses «Create quote». The host calls `create_quote`
    with the ERP's token and `_meta["com.clegra/flows"]: { run, step, attempt: 1, attended: true, source: { builtin:
    "mail" } }`.
 4. The ERP stores the subject and notes as text from Mail, creates the quote, returns a `resource_link` to
    `https://erp.example.com/quotes/1207` and `structuredContent.quote`; by `returns` the next blocks get a `record`
    with its URL and code.
-5. *A trigger.* Another flow starts on the ERP's «Nuovo ordine» notifications whose total is above 1,000: the host
+5. *A trigger.* Another flow starts on the ERP's «New order» notifications whose total is above 1,000: the host
    reads the order at the notification's `url`, tests the filter, and notifies the sales team. No AI is used.
 
 ## 6. Security

@@ -39,7 +39,13 @@ export const task = defineEntity({
   title: "Task",
   plural: "Tasks",
   path: "/tasks/{id}",
-  schema: z.object({ id: z.string(), title: z.string(), status: z.enum(["open", "done"]), due: z.string() }),
+  // A field with a label is shown to people on the generated pages; the id is for clients and models only.
+  schema: z.object({
+    id: z.string(),
+    title: z.string().meta({ label: "Title" }),
+    status: z.enum(["open", "done"]).meta({ label: "Status", values: { open: "Open", done: "Done" } }),
+    due: z.iso.date().meta({ label: "Due" }),
+  }),
   card: { title: "title", status: "status", date: "due" },
   get: ({ id }, ctx) => tasksOf(ctx.person.id).find((t) => t.id === id) ?? null,
   list: (query, ctx) => ({ rows: tasksOf(ctx.person.id).slice(0, query.limit) }),

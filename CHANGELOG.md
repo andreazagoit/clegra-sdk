@@ -4,6 +4,29 @@ Clegra apps and the `@clegra/sdk` package. Newest first. Versions before 1.0 are
 npm dist-tag `next`. Entries below «Two scoped packages» keep the names of their time (the unscoped `clegra` package
 and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
+## [Unreleased]
+
+## [0.4.0-next.12] - 2026-12-11
+
+- Fields for people: an entity's field with a `label` (zod's `.meta({ label })`, one text or a map per locale) is
+  what the generated pages show, under that name; a field without one (ids, internal codes, a raw value beside its
+  words) stays in the JSON for clients and models only. Values are written by type in the person's language
+  (booleans «Yes»/«No», numbers, `z.iso.date()` / `z.iso.datetime()` / `z.date()` as dates, an enum's value by its
+  `.meta({ values })` words, lists joined). The record page shows the card's title, subtitle and status at the top,
+  then the other labelled fields; the list's columns are headed by their fields' labels and stack on a narrow screen.
+  `serve(app, { pages: "generated" })` refuses a card role shown as a column whose field has no label. The generated
+  pages read the browser's language for the app's own session (they used the app's locale), and their messages
+  («not found», «may not open», the empty list, «More») are in English and Italian.
+- The pages' look is Clegra's design system (@clegra/ui's colours, type, radii and buttons, light and dark): the
+  generated record and list pages, the sign-in, consent and confirmation pages, and the transferred session's bar with
+  its «Sign out» (a styled bar with its own scoped stylesheet; it was an unstyled native button).
+- No swallowed errors: `SqlSignInStore`'s periodic sweep of expired rows fails with the write it precedes (it was
+  dropped); `clegra check`'s record round-trip says when the bearer GET's body is not JSON (it reported only «differ»);
+  the remaining drops (a body cancelled on a refusal already thrown, a cached promise marked handled) say why.
+- Docs and tests: the flows extension's example data is English («Create quote», «Customer», «New order»…); the
+  tests' loopback hosts are `jobs.localhost`. English stays the default locale of the SDK's pages and of an app.
+- `init --ui` adds `@clegra/ui` at `^0.1.0-next.19`, the version the pack check runs with.
+
 ## 0.4.0-next.11 (2026-12-03)
 
 - Session transfer (SES-18): a redeem that keeps the person's transferred session (SES-5) gives that session the
@@ -215,7 +238,6 @@ compatibility path: the package's own protocol is gone.
   and `test:examples` gone, `test:all` = unit + Next). The docs name Clegra's own apps as the examples: a job-requests
   app and an accounting-software connector on @clegra/sdk, an ERP connector that is a plain MCP server with its own
   OAuth 2.1. The tests link @clegra/sdk to the package itself (`test/self-link.ts`).
-
 
 ## 0.3.0-next.0 (2026-11-27)
 

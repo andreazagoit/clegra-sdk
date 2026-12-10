@@ -230,7 +230,7 @@ export function localizeSchema(schema: unknown, locale: string, fallback: string
   if (!isObj(schema)) return schema
   const out: Json = {}
   for (const [key, value] of Object.entries(schema)) {
-    if (key === "label") continue
+    if (key === "label" || (key === "values" && Array.isArray(schema.enum))) continue
     out[key] = key === "properties" && isObj(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localizeSchema(v, locale, fallback)])) : localizeSchema(value, locale, fallback)
   }
   if (schema.label !== undefined) out.title = localize(schema.label as Label, locale, fallback)

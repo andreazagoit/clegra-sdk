@@ -2,6 +2,7 @@
 // grants page and the error page. Plain HTML in the app's language, no script, never framed (access profile ACC-4).
 
 import { randomToken } from "../crypto"
+import { FORM_STYLE } from "../style"
 
 export type PageLocale = "en" | "it"
 
@@ -102,15 +103,6 @@ export function pageLocale(request: Request, asked: string | null, fallback: str
 
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 
-const STYLE = `:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--bg:#fff;--accent:#0a66d8}
-@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--line:#3a3a3c;--bg:#1c1c1e;--accent:#4c9bff}}
-body{font:15px/1.45 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg);max-width:440px;margin:48px auto;padding:0 16px}
-h1{font-size:20px;line-height:1.3;margin:0 0 12px}p{margin:8px 0}.m{color:var(--muted);font-size:13px}.e{color:#c4122f}
-ul{padding-left:20px;margin:8px 0 16px}.c{padding:10px 12px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere;margin:12px 0}
-label{display:block;margin:12px 0 4px}input{font:inherit;padding:9px 10px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
-.b{display:flex;gap:8px;margin-top:20px}button{font:inherit;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
-button.p{background:var(--accent);border-color:var(--accent);color:#fff}`
-
 /**
  * The CSP source a form's redirect may end at: browsers check `form-action` on every redirect of the form's
  * navigation, so a POST answered by a 303 to the client's redirect_uri needs that address allowed. An http(s) address
@@ -148,7 +140,7 @@ function pageHeaders(frameAncestors: string[], nonce?: string, formTargets: stri
 export function page(input: { title: string; body: string; locale: PageLocale; status?: number; frameAncestors: string[]; script?: string; formTargets?: string[] }): Response {
   const nonce = input.script ? randomToken(16) : undefined
   const script = input.script ? `<script nonce="${nonce}">${input.script}</script>` : ""
-  const html = `<!doctype html><html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.title)}</title><style>${STYLE}</style></head><body>${input.body}${script}</body></html>`
+  const html = `<!doctype html><html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.title)}</title><style>${FORM_STYLE}</style></head><body>${input.body}${script}</body></html>`
   return new Response(html, { status: input.status ?? 200, headers: pageHeaders(input.frameAncestors, nonce, input.formTargets) })
 }
 

@@ -63,7 +63,12 @@ import { db } from "@/lib/db"
 
 export const job = defineEntity({
   name: "job", title: "Job", path: "/jobs/{id}",                       // app/jobs/[id]/page.tsx is the page
-  schema: z.object({ id: z.string(), title: z.string(), status: z.string(), customer: z.string() }),
+  schema: z.object({                                                   // a label: a field people see (spec §1.1)
+    id: z.string(),
+    title: z.string().meta({ label: "Title" }),
+    status: z.string().meta({ label: "Status" }),
+    customer: z.string().meta({ label: "Customer" }),
+  }),
   card: { title: "title", subtitle: "customer", status: "status" },
   get: ({ id }, ctx) => db.jobs.find(ctx.person.id, id!),
 })

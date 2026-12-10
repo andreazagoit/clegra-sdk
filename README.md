@@ -55,7 +55,7 @@ import { z } from "zod"
 
 const job = defineEntity({
   name: "job", title: "Job", path: "/jobs/{id}",                     // the record's web URL = its MCP resource URI
-  schema: z.object({ id: z.string(), title: z.string(), status: z.string() }),
+  schema: z.object({ id: z.string(), title: z.string().meta({ label: "Title" }), status: z.string().meta({ label: "Status" }) }),
   card: { title: "title", status: "status" },
   get: ({ id }, ctx) => db.job(ctx.person, id!),
 })

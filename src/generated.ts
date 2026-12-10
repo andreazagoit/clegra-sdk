@@ -2,9 +2,11 @@ import type { App } from "./app"
 import type { SessionReader } from "./confirm"
 import type { Context, EntityHandle, Grant, PageHandle } from "./define"
 import { HOST_KEYS_SCRIPT, HOST_KEYS_SCRIPT_HASH } from "./host-keys-script"
+import { fieldOf, fieldsOf, formatValue, type FieldSpec } from "./fields"
 import { localize } from "./labels"
 import { sessionLocale, type PageSession } from "./session"
 import { escapeHtml } from "./signin/pages"
+import { RECORD_STYLE } from "./style"
 
 /**
  * GENERATED PAGES, for an app without a site of its own (`serve(app, { pages: "generated" })`): a record at its web
@@ -23,12 +25,12 @@ type Input = {
   context(grant: Grant): Context
 }
 
-const STYLE = `:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--bg:#fff;--accent:#0a66d8}
-@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--line:#3a3a3c;--bg:#1c1c1e;--accent:#4c9bff}}
-body{font:15px/1.45 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg);margin:0}
-main{max-width:880px;margin:24px auto;padding:0 16px}h1{font-size:22px;margin:0 0 4px}.m{color:var(--muted)}
-table{border-collapse:collapse;width:100%;margin-top:16px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--muted);font-size:13px}a{color:var(--accent);text-decoration:none}.s{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px}`
+const TEXT = {
+  en: { signIn: (app: string) => `Sign in to ${app} to see this page.`, signInTitle: "Sign in", notFound: "This record does not exist, or you may not see it.", forbidden: "You may not open this page.", empty: "Nothing here yet.", more: "More" },
+  it: { signIn: (app: string) => `Accedi a ${app} per vedere questa pagina.`, signInTitle: "Accedi", notFound: "Questo elemento non esiste, o non puoi vederlo.", forbidden: "Non puoi aprire questa pagina.", empty: "Ancora niente qui.", more: "Altri" },
+} as const
+
+const textOf = (locale: string) => (locale.toLowerCase().startsWith("it") ? TEXT.it : TEXT.en)
 
 /** The grant a page session stands for: the app's own session reads and writes as the person; a transferred one has its grant's scopes. */
 function grantOf(session: PageSession): Grant {
@@ -44,7 +46,7 @@ function html(input: Input, title: string, body: string, framable: boolean, stat
   // A page a client may frame passes the client's keys back to it (web-map PAGE-8).
   const framed = framable && input.clientOrigins.length > 0
   const script = framed ? `<script>${HOST_KEYS_SCRIPT}</script>` : ""
-  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>${banner}<main>${body}</main>${script}</body></html>`, {
+  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${RECORD_STYLE}</style></head><body>${banner}<main>${body}</main>${script}</body></html>`, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -61,45 +63,74 @@ function signIn(input: Input): Response {
   const url = new URL(input.request.url)
   const to = input.sessions?.signInUrl?.(url.pathname + url.search, input.request)
   if (to) return new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store" } })
-  return html(input, "Sign in", `<p>Sign in to ${escapeHtml(localize(input.app.config.title, input.app.locale, input.app.locale))} to see this page.</p>`, false, 401)
+  const lang = sessionLocale(null, input.request, input.app.locale)
+  const t = textOf(lang)
+  return html(input, t.signInTitle, `<h1>${escapeHtml(t.signInTitle)}</h1><p class="m">${escapeHtml(t.signIn(localize(input.app.config.title, lang, input.app.locale)))}</p>`, false, 401)
 }
 
+/** A value with no label to write it by (the card's title, when its field has none). */
 const show = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v))
+
+/** The fields of an entity a person sees on its record page: the labelled ones, but those the page's head already shows. */
+function detailFields(entity: EntityHandle): FieldSpec[] {
+  const card = entity.config.card
+  const head = new Set([card.title, card.subtitle, card.status].filter(Boolean))
+  return fieldsOf(entity.config.schema).filter((f) => !head.has(f.key))
+}
 
 export async function renderRecord(input: Input & { entity: EntityHandle; vars: Record<string, string> }): Promise<Response> {
   if (!input.session) return signIn(input)
   const ctx = input.context(grantOf(input.session))
   const c = input.entity.config
+  const t = textOf(ctx.locale)
   const row = (await c.get(input.vars, ctx)) as Record<string, unknown> | null
   const framable = [...input.app.pages.values()].some((p) => p.config.role === "record" && p.config.entity === input.entity && p.config.frame)
-  if (!row) return html(input, ctx.t(c.title), `<h1>${escapeHtml(ctx.t(c.title))}</h1><p class="m">Not found.</p>`, framable, 404)
-  const title = show(row[c.card.title])
-  const subtitle = c.card.subtitle ? show(row[c.card.subtitle]) : ""
-  const status = c.card.status ? show(row[c.card.status]) : ""
-  const rows = Object.entries(row)
-    .filter(([k]) => k !== c.card.title)
-    .map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(show(v))}</td></tr>`)
+  if (!row) return html(input, ctx.t(c.title), `<p class="k">${escapeHtml(ctx.t(c.title))}</p><h1>${escapeHtml(t.notFound)}</h1>`, framable, 404)
+  const value = (key: string | undefined) => {
+    if (!key) return ""
+    const field = fieldOf(input.entity, key)
+    return field ? formatValue(field, row[key], ctx.locale, input.app.locale) : show(row[key])
+  }
+  const title = value(c.card.title)
+  const subtitle = value(c.card.subtitle)
+  const status = value(c.card.status)
+  const rows = detailFields(input.entity)
+    .map((f) => [f, formatValue(f, row[f.key], ctx.locale, input.app.locale)] as const)
+    .filter(([, v]) => v !== "")
+    .map(([f, v]) => `<div><dt>${escapeHtml(ctx.t(f.label))}</dt><dd>${escapeHtml(v)}</dd></div>`)
     .join("")
-  return html(input, title, `<p class="m">${escapeHtml(ctx.t(c.title))}</p><h1>${escapeHtml(title)}</h1>${subtitle ? `<p class="m">${escapeHtml(subtitle)}</p>` : ""}${status ? `<span class="s">${escapeHtml(status)}</span>` : ""}<table>${rows}</table>`, framable)
+  return html(
+    input,
+    title,
+    `<p class="k">${escapeHtml(ctx.t(c.title))}</p><h1>${escapeHtml(title)}</h1>${subtitle ? `<p class="sub">${escapeHtml(subtitle)}</p>` : ""}${status ? `<span class="s">${escapeHtml(status)}</span>` : ""}${rows ? `<div class="card"><dl>${rows}</dl></div>` : ""}`,
+    framable,
+  )
 }
 
 export async function renderList(input: Input & { page: PageHandle; urlOf(entity: EntityHandle, record: Record<string, unknown>): string }): Promise<Response> {
   if (!input.session) return signIn(input)
   const ctx = input.context(grantOf(input.session))
+  const t = textOf(ctx.locale)
   const p = input.page.config
-  if (p.allow && !(await p.allow(ctx))) return html(input, ctx.t(p.title), `<p class="m">You may not open this page.</p>`, false, 403)
+  if (p.allow && !(await p.allow(ctx))) return html(input, ctx.t(p.title), `<h1>${escapeHtml(ctx.t(p.title))}</h1><p class="m">${escapeHtml(t.forbidden)}</p>`, Boolean(p.frame), 403)
   const entity = p.entity!
   const c = entity.config
   const url = new URL(input.request.url)
   const out = await c.list!({ text: url.searchParams.get("q") ?? undefined, cursor: url.searchParams.get("cursor") ?? undefined, limit: 50 }, ctx)
-  const roles = (["subtitle", "status", "date", "amount"] as const).filter((r) => c.card[r])
-  const head = `<tr><th></th>${roles.map((r) => `<th>${escapeHtml(String(c.card[r]))}</th>`).join("")}</tr>`
+  const titleField = fieldOf(entity, c.card.title)
+  const columns = (["subtitle", "status", "date", "amount"] as const)
+    .filter((r) => c.card[r])
+    .map((role) => ({ role, field: fieldOf(entity, c.card[role]!)! }))
+  const numeric = (role: string) => (role === "amount" ? ' class="n"' : "")
+  const head = `<thead><tr><th>${escapeHtml(titleField ? ctx.t(titleField.label) : ctx.t(c.title))}</th>${columns.map(({ role, field }) => `<th${numeric(role)}>${escapeHtml(ctx.t(field.label))}</th>`).join("")}</tr></thead>`
   const body = out.rows
     .map((r) => {
       const row = r as Record<string, unknown>
-      return `<tr><td><a href="${escapeHtml(input.urlOf(entity, row))}">${escapeHtml(show(row[c.card.title]))}</a></td>${roles.map((role) => `<td>${escapeHtml(show(row[c.card[role]!]))}</td>`).join("")}</tr>`
+      const title = titleField ? formatValue(titleField, row[c.card.title], ctx.locale, input.app.locale) : show(row[c.card.title])
+      return `<tr><td><a href="${escapeHtml(input.urlOf(entity, row))}">${escapeHtml(title)}</a></td>${columns.map(({ role, field }) => `<td${numeric(role)}>${escapeHtml(formatValue(field, row[field.key], ctx.locale, input.app.locale))}</td>`).join("")}</tr>`
     })
     .join("")
-  const next = out.next ? `<p><a href="?cursor=${encodeURIComponent(out.next)}">→</a></p>` : ""
-  return html(input, ctx.t(p.title), `<h1>${escapeHtml(ctx.t(p.title))}</h1><table>${head}${body}</table>${next}`, Boolean(p.frame))
+  const table = out.rows.length ? `<table class="list">${head}<tbody>${body}</tbody></table>` : `<p class="empty">${escapeHtml(t.empty)}</p>`
+  const next = out.next ? `<p class="more"><a class="btn" href="?cursor=${encodeURIComponent(out.next)}">${escapeHtml(t.more)} →</a></p>` : ""
+  return html(input, ctx.t(p.title), `<h1>${escapeHtml(ctx.t(p.title))}</h1><div class="card">${table}</div>${next}`, Boolean(p.frame))
 }

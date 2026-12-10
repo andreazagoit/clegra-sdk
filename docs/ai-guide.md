@@ -32,7 +32,7 @@ import { testClient, confirmOnPage } from "@clegra/sdk/testing"
 ## Shapes
 
 ```ts
-defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({...}), card: { title, subtitle?, status?, amount?, date? }, get(vars, ctx), list?(query, ctx), contents?: [{ type, fields: { field: "/pointer" } }], ttlMs?, a2ui?(record, ctx) → A2UI messages | null })
+defineEntity({ name, title, plural?, description?, path: "/jobs/{id}", schema: z.object({ field: z.string().meta({ label: { en, it } }) /* a label: shown to people on generated pages; enums .meta({ values }) */ }), card: { title, subtitle?, status?, amount?, date? } /* columns need labelled fields */, get(vars, ctx), list?(query, ctx), contents?: [{ type, fields: { field: "/pointer" } }], ttlMs?, a2ui?(record, ctx) → A2UI messages | null })
 defineTool({ name, title, description, input: z.object({...}), output?, annotations, entity?, on?: "record" | "collection", recordArg?, page?, confirm?: { message(i, ctx, r), values?(i, ctx, r) }, flow?: { block?: { title?, icon?, unattended?, accepts?: [{ type, map: { input: "standardField" }, mimeTypes? }], returns?: [{ type, fields: { standardField: "/pointer" } }] }, buttons?: [{ id, title?, on: { builtin: "mail", content: "conversation" } | { url, recordType } | { content }, prepare: "map" | "clegra", map?, hint?, confirm?, urlInput? }] }, visibility?: "app", a2ui?: template, allow?(ctx), run(input, ctx, record) → { data?, text?, records?, links?, a2ui? } | void })
 defineA2uiTemplate({ name, title?, messages(ctx) → A2UI 1.0 messages: createSurface + updateComponents })   // a2ui://<name>; results then carry updateDataModel
 definePage({ name, title, path: "/jobs{?status}", role: "list" | "record" | "create" | "dashboard" | "settings" | "other", entity?, nav?: { section?, order }, tools?: string[], badge?, frame?, allow?(ctx) })
@@ -51,7 +51,7 @@ Errors: `throw new AppError("not_found" | "invalid_input" | "permission_denied" 
 ## A minimal app
 
 ```ts
-const job = defineEntity({ name: "job", title: "Job", path: "/jobs/{id}", schema: z.object({ id: z.string(), title: z.string(), status: z.string() }), card: { title: "title", status: "status" }, get: ({ id }, ctx) => db.job(ctx.person, id!) })
+const job = defineEntity({ name: "job", title: "Job", path: "/jobs/{id}", schema: z.object({ id: z.string(), title: z.string().meta({ label: "Title" }), status: z.string().meta({ label: "Status" }) }), card: { title: "title", status: "status" }, get: ({ id }, ctx) => db.job(ctx.person, id!) })
 const jobPage = definePage({ name: "job", title: "Job", path: "/jobs/{id}", role: "record", entity: job })
 const complete = defineTool({ name: "job.complete", title: "Complete job", description: "Closes a job", input: z.object({ id: z.string() }), annotations: { readOnly: false, destructive: false, idempotent: true }, entity: job, on: "record", page: jobPage, run: async (_i, ctx, r) => ({ records: [{ entity: job, record: await db.complete(ctx.person, r) }] }) })
 export const app = defineApp({ name: "jobs", title: "Jobs", description: "Job requests", version: "1.0.0", entities: [job], tools: [complete], pages: [jobPage] })

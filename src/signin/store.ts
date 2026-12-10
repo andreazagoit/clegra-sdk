@@ -108,8 +108,9 @@ export class SqlSignInStore implements SignInStore {
     return Array.isArray(r) ? r : r.rows
   }
 
+  /** Every 200th write first deletes the expired rows; its failure is the write's (the same database). */
   async #sweep() {
-    if (++this.#calls % 200 === 0) await this.#rows(`DELETE FROM ${this.#table} WHERE expires_at < now()`, []).catch(() => undefined)
+    if (++this.#calls % 200 === 0) await this.#rows(`DELETE FROM ${this.#table} WHERE expires_at < now()`, [])
   }
 
   /**

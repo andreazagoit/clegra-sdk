@@ -24,7 +24,12 @@ export const job = defineEntity({
   name: "job",
   title: { en: "Job", it: "Lavoro" },
   path: "/jobs/{id}",                                   // the record's web URL, and its MCP resource URI
-  schema: z.object({ id: z.string(), title: z.string(), status: z.enum(["open", "done"]), customer: z.string() }),
+  schema: z.object({
+    id: z.string(),                                     // no label: never shown to people
+    title: z.string().meta({ label: { en: "Title", it: "Titolo" } }),
+    status: z.enum(["open", "done"]).meta({ label: { en: "Status", it: "Stato" }, values: { open: { en: "Open", it: "Aperto" }, done: { en: "Done", it: "Fatto" } } }),
+    customer: z.string().meta({ label: { en: "Customer", it: "Cliente" } }),
+  }),
   card: { title: "title", subtitle: "customer", status: "status" },
   get: ({ id }) => jobs.get(id!) ?? null,
   list: () => ({ rows: [...jobs.values()] }),
@@ -99,6 +104,7 @@ console.log(`dev sign-in code: ${signIn.dev.code}`)
 - `devSignIn` is the sign-in module over test people: a client that connects is sent to its login (the code on the
   console), then to its consent page. It is refused when `NODE_ENV` is `production`.
 - `pages: "generated"` draws read-only pages at the record URLs and the list page, for an app with no site of its own.
+  They show the fields with a `label` (`.meta({ label })`), each value written in the person's language (spec §1.1).
   An app with a site serves its own pages there and leaves `pages` out.
 
 Connect any MCP client to `http://localhost:4010/mcp`: it lists the tools with their `_meta`, reads

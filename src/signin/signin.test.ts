@@ -79,11 +79,11 @@ describe("sign-in module", () => {
     const before = env.NODE_ENV
     try {
       env.NODE_ENV = "development"
-      for (const o of ["https://notes.example.com", "http://localhost:3000", "http://lavori.localhost:3961", "http://127.0.0.1:8080", "http://[::1]:3000"]) assert.equal(secureContext(o), true, o)
+      for (const o of ["https://notes.example.com", "http://localhost:3000", "http://jobs.localhost:3961", "http://127.0.0.1:8080", "http://[::1]:3000"]) assert.equal(secureContext(o), true, o)
       for (const o of ["http://192.168.1.20:3000", "http://notes.example.com", "http://localhost.example.com"]) assert.equal(secureContext(o), false, o)
       env.NODE_ENV = "production"
       assert.equal(secureContext("https://notes.example.com"), true)
-      for (const o of ["http://localhost:3000", "http://lavori.localhost:3961", "http://127.0.0.1:8080"]) assert.equal(secureContext(o), false, o)
+      for (const o of ["http://localhost:3000", "http://jobs.localhost:3961", "http://127.0.0.1:8080"]) assert.equal(secureContext(o), false, o)
     } finally {
       env.NODE_ENV = before
     }

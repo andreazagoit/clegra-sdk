@@ -348,8 +348,12 @@ export async function checkApp(options: CheckOptions): Promise<Report> {
     else {
       if (!/authorization/i.test(r.headers.get("vary") ?? "")) problems.push("no Vary: Authorization")
       if (!/private|no-store/.test(r.headers.get("cache-control") ?? "")) problems.push("Cache-Control is not private")
-      const viaWeb = await r.json().catch(() => null)
-      if (canonical(viaWeb) !== canonical(viaMcp)) problems.push("the bearer GET and resources/read differ")
+      const viaWeb = await r.json().then(
+        (value: unknown) => ({ value }),
+        (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }),
+      )
+      if ("error" in viaWeb) problems.push(`bearer GET ${uri}: the body is not JSON (${viaWeb.error})`)
+      else if (canonical(viaWeb.value) !== canonical(viaMcp)) problems.push("the bearer GET and resources/read differ")
     }
     const bad = await doFetch(uri, { headers: { authorization: "Bearer clegra-check-invalid-token", accept: "application/json" } })
     if (bad.status !== 401 || !bad.headers.get("www-authenticate")) problems.push(`an invalid bearer got ${bad.status}, expected 401 with WWW-Authenticate`)

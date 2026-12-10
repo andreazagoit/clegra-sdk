@@ -297,7 +297,7 @@ export class Confirmations {
     const at = new Date(p.issuedAt).toLocaleTimeString(lang === "it" ? "it-IT" : "en-GB", { hour: "2-digit", minute: "2-digit" })
     const client = p.clientName ? `${p.clientName} (${hostOf(p.clientId)})` : hostOf(p.clientId)
     const rows = Object.entries(p.args)
-      .map(([k, v]) => `<tr><th style="text-align:left;padding-right:12px;vertical-align:top">${escapeHtml(k)}</th><td style="overflow-wrap:anywhere">${escapeHtml(typeof v === "string" ? v : JSON.stringify(v))}</td></tr>`)
+      .map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(typeof v === "string" ? v : JSON.stringify(v))}</td></tr>`)
       .join("")
     const form = (decision: string, label: string, primary = false) => `<form method="post">${hidden({ nonce: p.nonce, decision })}<button${primary ? ' class="p"' : ""}>${escapeHtml(label)}</button></form>`
     return show(
