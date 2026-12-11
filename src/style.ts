@@ -41,8 +41,9 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 16p
 thead th{border-top:0;font-size:12px;font-weight:500;color:var(--muted);background:var(--soft)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td:first-child a{font-weight:500;color:var(--fg)}.empty{padding:32px 16px;text-align:center;color:var(--muted)}.more{display:flex;justify-content:center;margin-top:16px}
 @media (max-width:640px){main{padding:16px 12px 32px}h1{font-size:20px;line-height:28px}dl>div{grid-template-columns:1fr;gap:2px}
-.list thead{display:none}.list tr{display:block;padding:10px 16px;border-top:1px solid var(--line)}.list tbody tr:first-child{border-top:0}.list td{display:inline;padding:0;border:0;color:var(--muted);font-size:13px;white-space:nowrap}
-.list td:first-child{display:block;color:var(--fg);font-size:14px;margin-bottom:2px;white-space:normal}.list td:empty{display:none}.list td:not(:first-child):not(:empty)~td:not(:empty)::before{content:" · "}}`
+.list thead{display:none}.list tr{display:flex;flex-wrap:wrap;align-items:baseline;padding:10px 16px;border-top:1px solid var(--line)}.list tbody tr:first-child{border-top:0}
+.list td{display:block;min-width:0;max-width:100%;padding:0;border:0;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list td:first-child{flex:1 0 100%;color:var(--fg);font-size:14px;margin-bottom:2px;white-space:normal;overflow-wrap:anywhere}.list td:empty{display:none}.list td:not(:first-child):not(:empty)~td:not(:empty)::before{content:" · ";white-space:pre}}`
 
 /**
  * The transferred session's bar (SES-5), drawn at the top of the app's own pages too: its own small stylesheet with

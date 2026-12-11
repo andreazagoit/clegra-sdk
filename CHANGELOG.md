@@ -6,6 +6,11 @@ and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
 ## [Unreleased]
 
+## [0.4.0-next.13] - 2026-12-11
+
+- The generated list page on a narrow screen (a phone, 390 px): a row's second line (its subtitle, status, date and
+  amount) wraps between its values and truncates a value longer than the card with «…»; it ran past the card.
+
 ## [0.4.0-next.12] - 2026-12-11
 
 - Fields for people: an entity's field with a `label` (zod's `.meta({ label })`, one text or a map per locale) is
