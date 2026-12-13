@@ -84,9 +84,13 @@ function dateOf(value: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
-/** A field's value written for a person in `locale` (`fallback`: the app's locale); "" for none. */
-export function formatValue(field: Pick<FieldSpec, "kind" | "values">, value: unknown, locale: string, fallback: string): string {
+/**
+ * A field's value written for a person in `locale` (`fallback`: the app's locale); "" for none. `compact`: a date in
+ * its short numeric form (a list's cell: «10/12/26»), else the medium one (a record page: «10 dic 2026»).
+ */
+export function formatValue(field: Pick<FieldSpec, "kind" | "values">, value: unknown, locale: string, fallback: string, options: { compact?: boolean } = {}): string {
   if (value === null || value === undefined || value === "") return ""
+  const dateStyle = options.compact ? "short" : "medium"
   switch (field.kind) {
     case "boolean":
       return typeof value === "boolean" ? wordsOf(locale)[value ? "yes" : "no"] : String(value)
@@ -94,11 +98,11 @@ export function formatValue(field: Pick<FieldSpec, "kind" | "values">, value: un
       return typeof value === "number" ? new Intl.NumberFormat(locale).format(value) : String(value)
     case "date": {
       const d = dateOf(value)
-      return d ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(d) : String(value)
+      return d ? new Intl.DateTimeFormat(locale, { dateStyle, timeZone: "UTC" }).format(d) : String(value)
     }
     case "datetime": {
       const d = dateOf(value)
-      return d ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(d) : String(value)
+      return d ? new Intl.DateTimeFormat(locale, { dateStyle, timeStyle: "short" }).format(d) : String(value)
     }
     case "enum": {
       const words = field.values?.[String(value)]

@@ -121,13 +121,14 @@ export async function renderList(input: Input & { page: PageHandle; urlOf(entity
   const columns = (["subtitle", "status", "date", "amount"] as const)
     .filter((r) => c.card[r])
     .map((role) => ({ role, field: fieldOf(entity, c.card[role]!)! }))
-  const numeric = (role: string) => (role === "amount" ? ' class="n"' : "")
-  const head = `<thead><tr><th>${escapeHtml(titleField ? ctx.t(titleField.label) : ctx.t(c.title))}</th>${columns.map(({ role, field }) => `<th${numeric(role)}>${escapeHtml(ctx.t(field.label))}</th>`).join("")}</tr></thead>`
+  // Amounts and dates stay on one line: the amount right-aligned in tabular figures, the date in its short form.
+  const cellClass = (role: string) => (role === "amount" ? ' class="n"' : role === "date" ? ' class="d"' : "")
+  const head = `<thead><tr><th>${escapeHtml(titleField ? ctx.t(titleField.label) : ctx.t(c.title))}</th>${columns.map(({ role, field }) => `<th${cellClass(role)}>${escapeHtml(ctx.t(field.label))}</th>`).join("")}</tr></thead>`
   const body = out.rows
     .map((r) => {
       const row = r as Record<string, unknown>
       const title = titleField ? formatValue(titleField, row[c.card.title], ctx.locale, input.app.locale) : show(row[c.card.title])
-      return `<tr><td><a href="${escapeHtml(input.urlOf(entity, row))}">${escapeHtml(title)}</a></td>${columns.map(({ role, field }) => `<td${numeric(role)}>${escapeHtml(formatValue(field, row[field.key], ctx.locale, input.app.locale))}</td>`).join("")}</tr>`
+      return `<tr><td><a href="${escapeHtml(input.urlOf(entity, row))}">${escapeHtml(title)}</a></td>${columns.map(({ role, field }) => `<td${cellClass(role)}>${escapeHtml(formatValue(field, row[field.key], ctx.locale, input.app.locale, { compact: role === "date" }))}</td>`).join("")}</tr>`
     })
     .join("")
   const table = out.rows.length ? `<table class="list">${head}<tbody>${body}</tbody></table>` : `<p class="empty">${escapeHtml(t.empty)}</p>`

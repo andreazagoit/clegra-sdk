@@ -89,7 +89,10 @@ mode's, and §4 adds the rest of it.
 - **SES-5 Never over someone else.** If the context already holds this person's session, it is kept. If it holds
   another person's, the app MUST NOT replace it: it refuses, says who is signed in and offers to sign out; the
   code stays valid until it expires. Every transferred session shows who is signed in and through which client,
-  with sign-out one touch away.
+  with sign-out one touch away, when the page is a top-level page. In a frame of the client (SES-8: the request's
+  `Sec-Fetch-Dest` is `iframe`) the app shows no such strip: the client that framed the page shows around it whose
+  page it is and the person's account, and offers to disconnect the app; a second identity inside its frame only
+  confuses.
 - **SES-6 Reduced privileges, enforced by the app.** A transferred session:
   1. has the OAuth permissions granted to the client, normally all the person's, and no more (read-only without
      `web.write`);

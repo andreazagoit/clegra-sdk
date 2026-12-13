@@ -173,14 +173,17 @@ describe("in Chromium", () => {
     await page.goto(`${clientOrigin}/frame?${new URLSearchParams({ redeem, verifier: v })}`)
     const frame = page.frame({ name: "app" })!
     await frame.waitForURL(target, { timeout: 10_000 })
-    assert.match(await frame.locator("body").innerText(), /Ada/)
+    // The app's page, signed in (no sign-in form); no «Signed in as» strip in the frame: the client around it shows whose it is (SES-5).
+    assert.equal(await frame.locator("#code").count(), 0)
+    assert.doesNotMatch(await frame.locator("body").innerText(), /Signed in as/)
     const cookies = (await context.cookies(origin)).filter((k) => k.name.startsWith("__Host-"))
     assert.equal(cookies.length, 1, JSON.stringify(await context.cookies()))
     assert.equal(cookies[0]!.secure, true)
     assert.equal(cookies[0]!.sameSite, "None")
     // The frame's next load still carries the session: the cookie was kept in the client's partition.
     await frame.goto(target)
-    assert.match(await frame.locator("body").innerText(), /Signed in as Ada/)
+    assert.equal(new URL(frame.url()).toString(), target)
+    assert.equal(await frame.locator("#code").count(), 0)
     await context.close()
   })
 })

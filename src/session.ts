@@ -188,9 +188,13 @@ export class SessionTransfer {
     if (left > 0) await this.#store.set(`sts:${await sha256(token)}`, { ...t, locale: row.locale, seen: now } satisfies Transferred, left)
   }
 
-  /** A transferred session's banner (SES-5: who is signed in and through which client, sign-out one touch away). */
+  /**
+   * A transferred session's banner (SES-5: who is signed in and through which client, sign-out one touch away). None
+   * in a frame (`Sec-Fetch-Dest: iframe`, SES-8): there the client that framed the page shows whose page it is and the
+   * person's account around it, and a second «signed in as» strip inside its frame only confuses.
+   */
   banner(session: PageSession, request: Request): string {
-    if (!session.transferred) return ""
+    if (!session.transferred || request.headers.get("sec-fetch-dest") === "iframe") return ""
     const t = TEXT[sessionLocale(session, request, this.#locale)]
     const client = session.transferred.clientName ?? hostOf(session.transferred.clientId)
     return `<style>${BAR_STYLE}</style><div class="clegra-bar" role="status"><span>${escapeHtml(t.banner(session.person.name, client))}</span><form method="post" action="${SIGN_OUT_PATH}"><button>${t.signOut}</button></form></div>`

@@ -6,6 +6,14 @@ and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
 ## [Unreleased]
 
+## [0.4.0-next.14] - 2026-12-11
+
+- The generated list page keeps a row's date on one line, in its short form («10/12/26»; the record page keeps the
+  medium one): on a wide screen the date column wrapped onto two lines.
+- Session transfer: a transferred session's «Signed in as X through Y · Sign out» strip is left out of a page
+  loaded in a frame (`Sec-Fetch-Dest: iframe`): the client that framed it shows whose page it is and the person's
+  account (SES-5 amended). Top-level pages keep it.
+
 ## [0.4.0-next.13] - 2026-12-11
 
 - The generated list page on a narrow screen (a phone, 390 px): a row's second line (its subtitle, status, date and

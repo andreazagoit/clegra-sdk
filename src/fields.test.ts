@@ -40,6 +40,7 @@ describe("fields for people", () => {
     assert.equal(formatValue(f.status!, "in_progress", "it", "en"), "In lavorazione")
     assert.equal(formatValue(f.status!, "in_progress", "en-GB", "en"), "In progress")
     assert.equal(formatValue(f.due!, "2026-12-10", "it", "en"), new Intl.DateTimeFormat("it", { dateStyle: "medium", timeZone: "UTC" }).format(Date.UTC(2026, 11, 10)))
+    assert.equal(formatValue(f.due!, "2026-12-10", "it", "en", { compact: true }), "10/12/26")
     assert.doesNotMatch(formatValue(f.created!, "2026-12-10T21:19:31.876Z", "it", "en"), /T21|Z$/)
     assert.equal(formatValue(f.hours!, 1234.5, "it", "en"), "1234,5".replace("1234", new Intl.NumberFormat("it").format(1234)))
     assert.equal(formatValue(f.tags!, ["a", "b"], "en", "en"), "a, b")

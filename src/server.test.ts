@@ -483,6 +483,10 @@ describe("session transfer", () => {
     const page = await f.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie } }))
     assert.equal(page.status, 200)
     assert.match(await page.text(), /Signed in as Ada through/)
+    // In the client's frame the client shows whose page it is: no strip of the app's own (SES-5).
+    const inFrame = await f.served.fetch(new Request(`${ORIGIN}/jobs/1`, { headers: { cookie, "sec-fetch-dest": "iframe" } }))
+    assert.equal(inFrame.status, 200)
+    assert.doesNotMatch(await inFrame.text(), /Signed in as|clegra-bar"/)
   })
 
   test("a transferred session speaks the issuing call's language, not the browser's (SES-18)", async () => {
