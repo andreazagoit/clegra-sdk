@@ -97,7 +97,7 @@ function fixture(options: { link?: boolean; waitMs?: number; fetch?: typeof fetc
     entity: job,
     flow: {
       block: { unattended: true, accepts: [{ type: "conversation", map: { title: "headline" } }], returns: [{ type: "record", fields: { url: "/url", name: "/title" } }] },
-      buttons: [{ id: "job-from-mail", on: { builtin: "mail", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
+      buttons: [{ id: "job-from-mail", on: { builtin: "conversations", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
     },
     run: ({ title, customer }, ctx) => {
       const id = String(jobs.size + 1)
@@ -608,7 +608,7 @@ describe("flows, agents, events", () => {
     const create = (await c.listTools()).find((t) => t.name === "job.create")!
     assert.deepEqual(create._meta?.["com.clegra/flows"], {
       block: { title: "Nuovo lavoro", unattended: true, accepts: [{ type: "conversation", map: { title: "headline" } }], returns: [{ type: "record", fields: { url: "/url", name: "/title" } }] },
-      buttons: [{ id: "job-from-mail", title: "Nuovo lavoro", on: { builtin: "mail", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
+      buttons: [{ id: "job-from-mail", title: "Nuovo lavoro", on: { builtin: "conversations", content: "conversation" }, prepare: "clegra", hint: "One job per request.", confirm: true }],
     })
     const props = create.inputSchema.properties as Record<string, Record<string, unknown>>
     assert.equal(create.inputSchema.additionalProperties, false)
@@ -622,7 +622,7 @@ describe("flows, agents, events", () => {
   test("a flow's call reaches the handler as ctx.flow; any other call has none (FLW-23)", async () => {
     const f = fixture()
     const c = testClient(f.served, { token: await f.signIn.dev.token({ person: "ada" }) })
-    const flow = { run: "r1", step: "s1", attempt: 2, attended: true, source: { builtin: "mail" } }
+    const flow = { run: "r1", step: "s1", attempt: 2, attended: true, source: { builtin: "conversations" } }
     const r = await c.call("job.create", { title: "From a mail" }, { _meta: { "com.clegra/flows": flow } })
     assert.deepEqual((r.structuredContent as { flow: unknown }).flow, flow)
     const plain = await c.call("job.create", { title: "By hand" })
@@ -692,10 +692,15 @@ describe("defineApp", () => {
     assert.throws(app(block(input, { block: { accepts: [{ type: "text", map: { nope: "text" } }] } })), /"nope" is not an input/)
     assert.throws(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "subject" } }] } })), /not a standard field of conversation/)
     assert.throws(app(block(input, { block: { returns: [{ type: "record", fields: { url: "url" } }] } })), /JSON Pointer/)
-    assert.throws(app(block(input, { buttons: [{ id: "b", on: { builtin: "mail", content: "conversation" }, prepare: "map" }] })), /needs flow\.block\.accepts for conversation/)
+    assert.throws(app(block(input, { buttons: [{ id: "b", on: { builtin: "conversations", content: "conversation" }, prepare: "map" }] })), /needs flow\.block\.accepts for conversation/)
     assert.throws(app(block(input, { buttons: [{ id: "b", on: { url: "https://jobs.example.com/mcp", recordType: "job" }, prepare: "map" }] })), /needs its map/)
     assert.throws(app(block(input, { block: { accepts: [{ type: "text", map: { t: "text" } }] }, buttons: [{ id: "b", on: { content: "text" }, prepare: "map", hint: "x" }] })), /hint is for prepare "clegra"/)
-    assert.doesNotThrow(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "sender.email" } }] }, buttons: [{ id: "b", on: { builtin: "mail", content: "conversation" }, prepare: "map", urlInput: "t" }] })))
+    assert.doesNotThrow(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "sender.email" } }] }, buttons: [{ id: "b", on: { builtin: "conversations", content: "conversation" }, prepare: "map", urlInput: "t" }] })))
+
+    assert.doesNotThrow(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "channel" } }] } })))
+    assert.doesNotThrow(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "participant[0].identifier" } }] } })))
+    // @ts-expect-error the built-in source is "conversations"
+    assert.throws(app(block(input, { block: { accepts: [{ type: "conversation", map: { t: "text" } }] }, buttons: [{ id: "b", on: { builtin: "mail", content: "conversation" }, prepare: "map" }] })), /a built-in source is \{ builtin: "conversations", content: "conversation" \}/)
   })
   test("a trigger names one of the app's entities", () => {
     assert.throws(() => defineApp({ name: "xx", title: "X", description: "X", version: "1", notifications: { "x.new": { title: "New", trigger: { recordType: "nope" } } } }), /recordType "nope"/)
@@ -708,5 +713,95 @@ describe("defineApp", () => {
   test("a read-only tool is never confirmed", () => {
     const t = defineTool({ name: "x.list", title: "X", description: "X", input: z.object({}), annotations: { readOnly: true }, confirm: { message: () => "?" }, run: () => ({}) })
     assert.throws(() => defineApp({ name: "xx", title: "X", description: "X", version: "1", tools: [t] }), /read-only/)
+  })
+})
+
+describe("widget params and buttons on a widget", () => {
+  const params = z.object({
+    status: z.enum(["open", "done"]).meta({ label: { en: "Status", it: "Stato" } }),
+    limit: z.number().int().optional().meta({ label: "Rows" }),
+    mine: z.boolean().default(false).meta({ label: { en: "Only mine", it: "Solo miei" } }),
+  })
+  const seen: unknown[] = []
+  const tile = defineWidget({
+    name: "jobs-by-status",
+    title: "Jobs",
+    sizes: ["medium"],
+    params,
+    data: (_ctx, p) => {
+      seen.push(p)
+      const limit: number | undefined = p.limit
+      return { title: `Jobs ${p.status}`, value: limit ?? 0 }
+    },
+  })
+  const plain = defineWidget({ name: "plain", title: "Plain", sizes: ["small"], data: () => ({ title: "Plain" }) })
+  const input = z.strictObject({ status: z.string().meta({ title: "Status" }) })
+  const report = defineTool({
+    name: "jobs.report",
+    title: "Report",
+    description: "Reports",
+    input,
+    annotations: { readOnly: false, destructive: false },
+    flow: { buttons: [{ id: "report", on: { widget: tile }, prepare: "map", map: { status: "/status" } }] },
+    run: () => ({}),
+  })
+  const app = defineApp({ name: "jobs", title: "Jobs", description: "Jobs", version: "1", tools: [report], widgets: [tile, plain] })
+  const signIn = devSignIn(app, { issuer: ORIGIN, people: [{ id: "ada", name: "Ada" }], code: "CODE1234" })
+  const served = serve(app, { origin: ORIGIN, auth: { signIn }, store: new MemoryStore() })
+
+  test("params are JSON Schema on the widget, titled in the caller's language; a widget without them has none", async () => {
+    const c = testClient(served, { token: await signIn.dev.token({ person: "ada" }), language: "it" })
+    const resources = await c.listResources()
+    const w = resources.find((r) => r.uri === "webmap://widgets/jobs-by-status")!
+    const widget = (w._meta?.["com.clegra/web-map"] as { widget: { sizes: string[]; params: { type: string; properties: Record<string, Record<string, unknown>>; required?: string[] } } }).widget
+    assert.deepEqual(widget.sizes, ["medium"])
+    assert.equal(widget.params.type, "object")
+    assert.deepEqual(widget.params.properties.status, { type: "string", enum: ["open", "done"], title: "Stato" })
+    assert.equal(widget.params.properties.limit!.type, "integer")
+    assert.equal(widget.params.properties.limit!.title, "Rows")
+    assert.equal(widget.params.properties.mine!.type, "boolean")
+    assert.deepEqual(widget.params.required, ["status"])
+    assert.deepEqual(resources.find((r) => r.uri === "webmap://widgets/plain")!._meta?.["com.clegra/web-map"], { widget: { sizes: ["small"] } })
+  })
+
+  test("a read with a query gets its values typed by the schema; a bad or unknown value is refused", async () => {
+    const c = testClient(served, { token: await signIn.dev.token({ person: "ada" }) })
+    seen.length = 0
+    const tileRead = await c.readJson<{ title: string; value: number }>("webmap://widgets/jobs-by-status?mine=true&status=done&limit=3")
+    assert.deepEqual(tileRead, { title: "Jobs done", value: 3 })
+    assert.deepEqual(seen[0], { status: "done", limit: 3, mine: true })
+    await c.readJson("webmap://widgets/jobs-by-status?status=open")
+    assert.deepEqual(seen[1], { status: "open", mine: false })
+    for (const bad of ["webmap://widgets/jobs-by-status?status=lost", "webmap://widgets/jobs-by-status?status=open&limit=many", "webmap://widgets/jobs-by-status?status=open&other=1", "webmap://widgets/jobs-by-status", "webmap://widgets/plain?x=1"]) {
+      const r = await c.read(bad)
+      assert.ok(r.error, `${bad} is refused`)
+    }
+    assert.deepEqual(await c.readJson("webmap://widgets/plain"), { title: "Plain" })
+  })
+
+  test("a button on a widget is { widget: <its name> } on the wire", async () => {
+    const c = testClient(served, { token: await signIn.dev.token({ person: "ada" }) })
+    const tool = (await c.listTools()).find((t) => t.name === "jobs.report")!
+    const buttons = (tool._meta?.["com.clegra/flows"] as { buttons: { on: unknown; map: unknown }[] }).buttons
+    assert.deepEqual(buttons[0]!.on, { widget: "jobs-by-status" })
+    assert.deepEqual(buttons[0]!.map, { status: "/status" })
+  })
+
+  test("defineApp checks params and widget buttons", () => {
+    const make = (w: ReturnType<typeof defineWidget>, tools: ReturnType<typeof defineTool>[] = []) => () => defineApp({ name: "xx", title: "X", description: "X", version: "1", widgets: [w], tools })
+    const w = (p: z.ZodObject) => defineWidget({ name: "w", title: "W", sizes: ["small"], params: p, data: () => ({ title: "W" }) })
+    assert.throws(make(w(z.object({ s: z.string() }))), /"s": no label/)
+    assert.throws(make(w(z.object({ s: z.array(z.string()).meta({ label: "S" }) }))), /"s": string, number/)
+    assert.throws(make(w(z.object({ s: z.string().nullable().meta({ label: "S" }) }))), /"s": string, number/)
+    assert.throws(make(w(z.object({ "bad-key": z.string().meta({ label: "S" }) }))), /"bad-key": a key/)
+    const ok = w(z.object({ s: z.string().meta({ label: "S" }) }))
+    assert.doesNotThrow(make(ok))
+    const button = (on: { widget: ReturnType<typeof defineWidget> }, more: Record<string, unknown> = {}) =>
+      defineTool({ name: "x.new", title: "X", description: "X", input, annotations: { readOnly: false, destructive: false }, flow: { buttons: [{ id: "b", on, prepare: "map", map: { status: "/s" }, ...more }] }, run: () => ({}) })
+    assert.doesNotThrow(make(ok, [button({ widget: ok })]))
+    assert.throws(make(ok, [button({ widget: plain })]), /its widget "plain" is not one of the app's widgets/)
+    assert.throws(make(ok, [button({ widget: ok }, { map: { status: "/nope" } })]), /"\/nope" is not a parameter of the widget/)
+    assert.throws(make(ok, [button({ widget: ok }, { urlInput: "status" })]), /a widget has no URL/)
+    assert.throws(make(ok, [button({ widget: ok }, { map: undefined })]), /needs its map/)
   })
 })

@@ -4,6 +4,7 @@ import type { AgentHandle, AppConfig, BadgeHandle, EntityHandle, PageHandle, Too
 import { templatesOf } from "./a2ui"
 import { checkContents, checkToolFlow, checkTriggers } from "./flows"
 import { pathVars, templateProblem, templateVars } from "./template"
+import { checkWidget } from "./widgets"
 
 /** An app, checked and ready to serve. Pure: nothing is served until `serve(app, …)`. */
 export type App = {
@@ -75,6 +76,8 @@ export function defineApp(config: AppConfig): App {
   }
   checkTriggers(config.notifications, entities)
 
+  for (const w of widgets.values()) checkWidget(w)
+
   for (const p of pages.values()) {
     const c = p.config
     const where = `page "${p.name}"`
@@ -104,6 +107,9 @@ export function defineApp(config: AppConfig): App {
       for (const v of pathVars(c.page.config.path)) {
         if (!props.includes(v) && !recordVars.includes(v)) throw new Error(`${where}: its page's variable {${v}} is neither an input nor a variable of the record's URL (web-map MAP-2)`)
       }
+    }
+    for (const b of c.flow?.buttons ?? []) {
+      if ("widget" in b.on && widgets.get(b.on.widget?.name) !== b.on.widget) throw new Error(`${where}: flow button "${b.id}": its widget "${b.on.widget?.name}" is not one of the app's widgets`)
     }
     if (c.flow) checkToolFlow(where, c, schema, c.output ? (z.toJSONSchema(c.output, { io: "output", unrepresentable: "any" }) as Record<string, unknown>) : null)
   }

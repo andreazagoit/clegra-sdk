@@ -43,7 +43,7 @@ function fixture(options: { link?: boolean; mcp?: ServeOptions["mcp"]; origin?: 
     confirm: { message: (_i, _c, r) => `Send the report of ${r.title}?` },
     run: () => ({ data: { sent: ++sent } }),
   })
-  const create = defineTool({ name: "job.create", title: "New job", description: "Creates", input: z.strictObject({ title: z.string().meta({ title: "Title" }) }), annotations: { readOnly: false, destructive: false }, entity: job, flow: { block: { accepts: [{ type: "conversation", map: { title: "headline" } }] }, buttons: [{ id: "from-mail", on: { builtin: "mail", content: "conversation" }, prepare: "map" }] }, run: () => ({}) })
+  const create = defineTool({ name: "job.create", title: "New job", description: "Creates", input: z.strictObject({ title: z.string().meta({ title: "Title" }) }), annotations: { readOnly: false, destructive: false }, entity: job, flow: { block: { accepts: [{ type: "conversation", map: { title: "headline" } }] }, buttons: [{ id: "from-mail", on: { builtin: "conversations", content: "conversation" }, prepare: "map" }] }, run: () => ({}) })
   const tile = defineWidget({ name: "open-jobs", title: "Open jobs", sizes: ["small"], data: () => ({ title: "Open jobs", value: 1 }) })
   const agent = defineAgent({ name: "triage", description: "Sorts jobs", instructions: "Look.", tools: [listJobs, getJob], starters: ["What is open?"], schedules: [{ name: "m", cron: "0 8 * * 1", starter: 0 }] })
   const app = defineApp({

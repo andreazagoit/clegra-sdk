@@ -1,5 +1,6 @@
 import type { ContentType, EntityHandle, FlowCall, NotificationType, RecordContents, ToolHandle } from "./define"
 import { localize, type Label } from "./labels"
+import { widgetParamKeys } from "./widgets"
 
 /**
  * FLOWS (extension `com.clegra/flows`, docs/extensions/flows.md): a tool as a block of a host's flows, its ready-made
@@ -16,7 +17,7 @@ export const CONTENT_FIELDS: Record<ContentType, readonly string[]> = {
   link: ["url", "name"],
   file: ["file"],
   message: ["headline", "text", "sender", "recipient", "dateSent", "url", "attachment"],
-  conversation: ["headline", "message", "attachment", "participant", "sender", "text", "url"],
+  conversation: ["headline", "channel", "message", "attachment", "participant", "sender", "text", "url"],
   contact: ["name", "email", "telephone", "vatID", "address", "url"],
   event: ["name", "startDate", "endDate", "location", "description", "attendee", "url"],
   document: ["name", "text", "file", "url"],
@@ -114,8 +115,15 @@ export function checkToolFlow(where: string, c: ToolHandle["config"], schema: Js
     checkTitle(`${at}: title`, b.title)
     const on = b.on as Json
     let content: string | null = null
-    if ("builtin" in on) {
-      if (on.builtin !== "mail" || on.content !== "conversation") throw new Error(`${at}: a built-in source is { builtin: "mail", content: "conversation" }`)
+    // A record's fields, or a widget's params, the map may point into (null: any field of the other app's record).
+    let fields: string[] | null = null
+    if ("widget" in on) {
+      const w = on.widget as { kind?: unknown; name?: unknown } | undefined
+      if (!isObj(w) || w.kind !== "widget" || typeof w.name !== "string") throw new Error(`${at}: on.widget is a widget of the app (defineWidget's handle)`)
+      if (b.urlInput !== undefined) throw new Error(`${at}: urlInput: a widget has no URL to give`)
+      fields = widgetParamKeys(on.widget as Parameters<typeof widgetParamKeys>[0])
+    } else if ("builtin" in on) {
+      if (on.builtin !== "conversations" || on.content !== "conversation") throw new Error(`${at}: a built-in source is { builtin: "conversations", content: "conversation" }`)
       content = "conversation"
     } else if ("url" in on) {
       if (typeof on.url !== "string" || (!/^https:\/\//.test(on.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(on.url))) throw new Error(`${at}: on.url "${String(on.url)}" must be an https MCP endpoint URL`)
@@ -123,18 +131,20 @@ export function checkToolFlow(where: string, c: ToolHandle["config"], schema: Js
     } else if ("content" in on) {
       if (!BUTTON_CONTENTS.includes(String(on.content))) throw new Error(`${at}: on.content is one of ${BUTTON_CONTENTS.join(", ")}`)
       content = String(on.content)
-    } else throw new Error(`${at}: on is { builtin }, { url, recordType } or { content }`)
+    } else throw new Error(`${at}: on is { builtin }, { url, recordType }, { content } or { widget }`)
     if (b.prepare !== "map" && b.prepare !== "clegra") throw new Error(`${at}: prepare is "map" or "clegra"`)
     if (b.map) {
-      if (content !== null) throw new Error(`${at}: map is for a record source; content sources use flow.block.accepts`)
+      if (content !== null) throw new Error(`${at}: map is for a record or widget source; content sources use flow.block.accepts`)
       if (b.prepare !== "map") throw new Error(`${at}: map is for prepare "map"`)
       for (const [input, pointer] of Object.entries(b.map)) {
         if (!props.includes(input)) throw new Error(`${at}: map: "${input}" is not an input of the tool`)
         checkPointer(`${at}: map.${input}`, pointer)
+        const head = decodeURIComponent(pointer.split("/")[1] ?? "").replace(/~1/g, "/").replace(/~0/g, "~")
+        if (fields && !fields.includes(head)) throw new Error(`${at}: map.${input}: "${pointer}" is not a parameter of the widget`)
       }
     }
     if (b.prepare === "map") {
-      if (content === null && !b.map) throw new Error(`${at}: prepare "map" on a record needs its map`)
+      if (content === null && !b.map) throw new Error(`${at}: prepare "map" on a record or a widget needs its map`)
       if (content !== null && !(block.accepts ?? []).some((a) => a.type === content)) throw new Error(`${at}: prepare "map" on ${content} needs flow.block.accepts for ${content}`)
     }
     if (b.hint !== undefined) {
@@ -192,7 +202,7 @@ export function toolFlowMeta(c: ToolHandle["config"], t: (l: Label | undefined) 
     buttons: (flow.buttons ?? []).map((b) => ({
       id: b.id,
       title: b.title ? t(b.title) : title,
-      on: b.on,
+      on: "widget" in b.on ? { widget: b.on.widget.name } : b.on,
       prepare: b.prepare,
       ...(b.map ? { map: b.map } : {}),
       ...(b.hint ? { hint: b.hint } : {}),

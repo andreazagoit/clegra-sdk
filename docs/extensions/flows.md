@@ -26,9 +26,9 @@ This extension is what an app says so that a host can use it in flows:
 - **A block** (on the tool): the tool can be a step of a flow. It says its block's title and icon, whether it may
   run with nobody present, the default map from standard contents to its inputs (`accepts`), and what its result
   gives the blocks after it (`returns`).
-- **Buttons** (on the tool): ready-made flows that end in this tool, drawn where the person is: under an email
-  conversation in the host's Mail, on another app's record, or on content of a type. «Create quote» under an email
-  is one.
+- **Buttons** (on the tool): ready-made flows that end in this tool, drawn where the person is: under any
+  conversation of the host's messages (email, internal chat, a messaging connector), on another app's record, or on
+  content of a type. «Create quote» under an email is one.
 - **Contents** (on the record template): what the app's records are as standard contents.
 - **Triggers** (on the notification event type): which of the app's notification types a flow can start on, and
   the record fields a person may filter on.
@@ -77,13 +77,16 @@ tools, record templates and the notification event type, read with `tools/list`,
     },
     "buttons": [
       { "id": "quote-from-mail", "title": "Create quote",
-        "on": { "builtin": "mail", "content": "conversation" },
+        "on": { "builtin": "conversations", "content": "conversation" },
         "prepare": "clegra", "hint": "Find the customer and the items asked for; one line per item.",
         "confirm": true },
       { "id": "quote-from-job", "title": "Create quote",
         "on": { "url": "https://jobs.example.com/mcp", "recordType": "job" },
         "prepare": "map", "map": { "customer": "/customer/name", "subject": "/title", "lines": "/materials" },
-        "urlInput": "source_url" } ] } } }
+        "urlInput": "source_url" },
+      { "id": "quote-from-tile", "title": "Create quote",
+        "on": { "widget": "open-orders" },
+        "prepare": "map", "map": { "customer": "/customer" } } ] } } }
 ```
 
 | Member | Meaning |
@@ -94,12 +97,12 @@ tools, record templates and the notification event type, read with `tools/list`,
 | `block.returns[]` | What the result gives later blocks: a standard content type and, per standard field (key), a JSON Pointer (RFC 6901) into the result's `structuredContent` (value). Without it the block gives only a `record` and a `link` for each `resource_link` of the result. |
 | `buttons[].id` | Unique among the tool's buttons: lowercase letters, digits and `-`. |
 | `buttons[].title` | The button's label, at most 80 characters, translated by the app. |
-| `buttons[].on` | Where the button is drawn: `{ "builtin": "mail", "content": "conversation" }` (the host's Mail, on a conversation); `{ "url": <another app's MCP endpoint>, "recordType": <its entity> }` (that app's records); `{ "content": <type> }` (anything the host offers as `file`, `text`, `link`, `contact`, `event` or `document`). |
+| `buttons[].on` | Where the button is drawn: `{ "builtin": "conversations", "content": "conversation" }` (the host's messages, on any conversation: email, internal chat, a messaging connector; `channel` says which); `{ "url": <another app's MCP endpoint>, "recordType": <its entity> }` (that app's records); `{ "content": <type> }` (anything the host offers as `file`, `text`, `link`, `contact`, `event` or `document`); `{ "widget": <name> }` (one of this app's own tiles, web-map PAGE-6, by the name in its URI `webmap://widgets/<name>`: the button is drawn on the tile wherever the person placed it). |
 | `buttons[].prepare` | `"map"`: the inputs come from the map alone (`buttons[].map` for a record, else `block.accepts` for the source's type). `"clegra"`: an AI step of the host prepares the inputs from the source (its output is «the inputs of this tool»), and the flow then uses AI. |
-| `buttons[].map` | With a record source and `prepare: "map"`: tool input (key) ← JSON Pointer into the source record (value). |
+| `buttons[].map` | With a record or widget source and `prepare: "map"`: tool input (key) ← JSON Pointer into the source record (value). A widget's record is its parameters as the person set them on the tile (PAGE-6), `{}` for a tile without any. |
 | `buttons[].hint` | With `prepare: "clegra"`: words for that AI step, at most 500 characters. |
 | `buttons[].confirm` | `true`: a confirmation block before the tool. |
-| `buttons[].urlInput` | The tool input that receives the source's URL. Without it the URL does not pass. |
+| `buttons[].urlInput` | The tool input that receives the source's URL. Without it the URL does not pass. A widget has none: not with `on.widget`. |
 
 The tool called is always the tool that carries the declaration.
 
@@ -135,7 +138,7 @@ The tool called is always the tool that carries the declaration.
 
 ```json
 { "com.clegra/flows": { "run": "8c1d…", "step": "51aa…", "attempt": 1, "attended": true,
-                        "source": { "builtin": "mail" } } }
+                        "source": { "builtin": "conversations" } } }
 ```
 
 `run` and `step` are the host's ids; `attempt` counts from 1; `attended` says a person started the run and is
@@ -151,12 +154,17 @@ What passes between blocks, with schema.org's names for types and fields:
 | `text` | Text | `text` |
 | `link` | URL | `url`, `name` |
 | `file` | MediaObject | `file` (`name`, `encodingFormat`, `contentSize`, `fileRef`) |
-| `message` | EmailMessage | `headline`, `text`, `sender` (`name`, `email`), `recipient[]`, `dateSent`, `url`, `attachment[]` (files) |
-| `conversation` | Conversation | `headline`, `message[]` (oldest first, each a `message`), `attachment[]` (every file of every message, each with `messageIndex`), `participant[]` (`name`, `email`), `sender` (the first message's), `text` (all messages as plain text, quoted parts removed), `url` |
+| `message` | EmailMessage | `headline`, `text`, `sender` (a participant), `recipient[]` (participants), `dateSent`, `url`, `attachment[]` (files) |
+| `conversation` | Conversation | `headline`, `channel`, `message[]` (oldest first, each a `message`), `attachment[]` (every file of every message, each with `messageIndex`), `participant[]`, `sender` (the first message's), `text` (all messages as plain text, quoted parts removed), `url` |
 | `contact` | Person / Organization | `name`, `email`, `telephone`, `vatID`, `address`, `url` |
 | `event` | Event | `name`, `startDate`, `endDate`, `location`, `description`, `attendee[]` (`name`, `email`), `url` |
 | `document` | DigitalDocument | `name`, `text`, `file`, `url` |
 | `record` | Thing (a reference) | `url`, `name`, `recordType`, `origin` |
+
+A participant is `name`, `email`, `telephone`, `identifier` (the person's handle on the channel, such as a
+Telegram username or an internal chat's user id), each optional. A conversation's `channel` says where it is held:
+`email`, `internal` (the host's own chat between people), `telegram`, `whatsapp`, or another connector's id; absent
+means `email`. A conversation outside email may have no `headline` and no `email` for its participants.
 
 Values: dates and times ISO 8601; text plain; `email` addresses only; lists JSON arrays. A file inside a run is a
 `fileRef`, the host's reference to the bytes; when a tool input receives a file the host passes it as
@@ -185,9 +193,9 @@ of MCP is final (open point). A receiver of `record` gets a reference and MUST N
 
 **Contents and maps**
 
-- **FLW-10 From an email the source is the conversation.** A button on Mail, and a new-email trigger, give a
-  `conversation`: every message of the thread and every attachment. A new-email trigger also gives the `message`
-  that arrived.
+- **FLW-10 From a message the source is the conversation.** A button on a conversation, and a new-email trigger,
+  give a `conversation`: every message of the thread and every attachment, with its `channel`. A new-email trigger
+  also gives the `message` that arrived.
 - **FLW-11 Files stay with the host.** Inside a run a file is a `fileRef`; its bytes are read only when a call
   needs them, as the run's person, at most 10 MB each.
 - **FLW-12 Every value has a provenance.** A value that came from a source (an email, another app's record) is a
@@ -213,7 +221,9 @@ of MCP is final (open point). A receiver of `record` gets a reference and MUST N
 - **FLW-22 Both apps, identity by proof.** A button on another app's record is drawn only when the person has both
   apps and the record's app is the MCP endpoint `on.url` names (scheme, host, port and path equal after
   normalization), and `recordType` is an entity of that app's web-map record templates. No app is offered a button
-  on its own records. A built-in id (`mail`) names only the host's own parts: no app can claim one.
+  on its own records. A built-in id (`mail`) names only the host's own parts: no app can claim one. A button
+  `on.widget` is the opposite case: it is drawn only on the declaring app's own tile of that name; the flow's source
+  is that tile (the installation and the widget's name) and its record data the tile's parameters.
 - **FLW-23 Provenance on the call.** Each call from a flow carries `_meta["com.clegra/flows"]` with `run`, `step`,
   `attempt`, `attended` and, when the flow started from a source, `source`. The receiver stores text that came from
   a source with that origin and treats it as untrusted wherever an agent later reads it; `run` + `step` is a stable
@@ -227,14 +237,14 @@ of MCP is final (open point). A receiver of `record` gets a reference and MUST N
 
 ## 5. A complete example
 
-1. *A button.* The person reads an email conversation in the host's Mail. Under the sender the host draws «Create
+1. *A button.* The person reads an email conversation in the host's messages. Under the sender the host draws «Create
    quote» with the ERP's icon (the ERP's `quote-from-mail` button).
 2. The press starts a run. Its AI step reads the conversation (marked as a third party's words) and the ERP's read
    tools, asks the person what it cannot find, and proposes the quote in the ERP's own words.
 3. The confirmation block shows the proposal; the person presses «Create quote». The host calls `create_quote`
    with the ERP's token and `_meta["com.clegra/flows"]: { run, step, attempt: 1, attended: true, source: { builtin:
-   "mail" } }`.
-4. The ERP stores the subject and notes as text from Mail, creates the quote, returns a `resource_link` to
+   "conversations" } }`.
+4. The ERP stores the subject and notes as text from the email, creates the quote, returns a `resource_link` to
    `https://erp.example.com/quotes/1207` and `structuredContent.quote`; by `returns` the next blocks get a `record`
    with its URL and code.
 5. *A trigger.* Another flow starts on the ERP's «New order» notifications whose total is above 1,000: the host
@@ -265,7 +275,9 @@ declaration is an instruction to a model (FLW-24).
 notification type's `trigger: { recordType, filters }` are written next to them; an input's title is the zod
 `.meta({ title })` (one language) or `.meta({ label: { en, it } })` (translated, served as `title` in the caller's
 language). `defineApp` checks FLW-20, the maps (keys are inputs, values standard fields; `returns` and record maps
-JSON Pointers; `urlInput` an input) and the buttons; `serve` puts the declarations in `_meta["com.clegra/flows"]`
+JSON Pointers; `urlInput` an input) and the buttons (a button `on: { widget }` takes the handle `defineWidget`
+returned, one of the app's widgets, and is written `{ "widget": "<name>" }`; its map points into the widget's
+`params`); `serve` puts the declarations in `_meta["com.clegra/flows"]`
 and the settings object in `server/discover`. The handler sees a flow's call as `ctx.flow`
 (`{ run, step, attempt, attended, source } | null`).
 
@@ -296,11 +308,13 @@ who assigns them; (3) standard **actions** beyond content types (a schema.org ac
       "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" }, "title": { "type": "string", "maxLength": 80 },
       "on": { "oneOf": [
         { "type": "object", "required": ["builtin", "content"], "additionalProperties": false, "properties": {
-          "builtin": { "const": "mail" }, "content": { "const": "conversation" } } },
+          "builtin": { "const": "conversations" }, "content": { "const": "conversation" } } },
         { "type": "object", "required": ["url", "recordType"], "additionalProperties": false, "properties": {
           "url": { "type": "string", "format": "uri", "pattern": "^https://" }, "recordType": { "type": "string" } } },
         { "type": "object", "required": ["content"], "additionalProperties": false, "properties": {
-          "content": { "enum": ["file", "text", "link", "contact", "event", "document"] } } } ] },
+          "content": { "enum": ["file", "text", "link", "contact", "event", "document"] } } },
+        { "type": "object", "required": ["widget"], "additionalProperties": false, "properties": {
+          "widget": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$" } } } ] },
       "prepare": { "enum": ["map", "clegra"] }, "map": { "$ref": "#/$defs/fields" },
       "hint": { "type": "string", "maxLength": 500 }, "confirm": { "type": "boolean" }, "urlInput": { "type": "string" } } },
     "tool": { "type": "object", "required": ["block", "buttons"], "properties": {

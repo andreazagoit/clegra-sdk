@@ -129,13 +129,21 @@ export type FlowBlock = {
   /** The block's name in the editor, at most 80 characters; default the tool's title. */
   title?: Label
   icon?: string
-  /** The tool may be called with nobody present (schedule, mail, event); default false. */
+  /** The tool may be called with nobody present (schedule, new message, event); default false. */
   unattended?: boolean
   accepts?: FlowAccept[]
   returns?: FlowReturn[]
 }
-/** Where a ready-made button is drawn: the host's Mail, another app's record (its MCP endpoint), or content of a type. */
-export type FlowButtonSource = { builtin: "mail"; content: "conversation" } | { url: string; recordType: string } | { content: "file" | "text" | "link" | "contact" | "event" | "document" }
+/**
+ * Where a ready-made button is drawn: any conversation of the host's messages (email, internal chat, a messaging
+ * connector), another app's record (its MCP endpoint), content of a type, or one of this app's own widgets (its params
+ * are the source's data: `map` points into them).
+ */
+export type FlowButtonSource =
+  | { builtin: "conversations"; content: "conversation" }
+  | { url: string; recordType: string }
+  | { content: "file" | "text" | "link" | "contact" | "event" | "document" }
+  | { widget: WidgetHandle }
 /** Flows: a ready-made flow with a button trigger that ends in this tool. */
 export type FlowButton = {
   /** Unique among the tool's buttons: lowercase letters, digits and `-`. */
@@ -145,13 +153,13 @@ export type FlowButton = {
   on: FlowButtonSource
   /** `map`: the inputs come from the map alone; `clegra`: an AI step prepares them (the flow then uses AI). */
   prepare: "map" | "clegra"
-  /** With a record source and `prepare: "map"`: tool input ← JSON Pointer into the record. */
+  /** With a record or widget source and `prepare: "map"`: tool input ← JSON Pointer into the record (a widget's: its params). */
   map?: Record<string, string>
   /** With `prepare: "clegra"`: words for that AI step, at most 500 characters (a third party's text for the host). */
   hint?: string
   /** A confirmation block before the tool. */
   confirm?: boolean
-  /** The input that receives the source's URL. */
+  /** The input that receives the source's URL (not on a widget: it has none). */
   urlInput?: string
 }
 /** Flows (`com.clegra/flows`): the tool as a block, and its ready-made buttons. */
@@ -262,11 +270,27 @@ export type Tile = {
 }
 
 export type WidgetSize = "small" | "medium" | "large"
-export type WidgetConfig = { name: string; title: Label; description?: Label; sizes: WidgetSize[]; data(ctx: Context): Tile | Promise<Tile>; allow?(ctx: Context): boolean | Promise<boolean> }
-export type WidgetHandle = { readonly kind: "widget"; readonly name: string; readonly config: WidgetConfig }
+/** A widget's parameters as its `data` receives them: the params schema's output, `{}` without one. */
+export type WidgetParamsOf<P extends z.ZodObject | undefined> = P extends z.ZodObject ? z.infer<P> : Record<string, never>
+export type WidgetConfig<P extends z.ZodObject | undefined = undefined> = {
+  name: string
+  title: Label
+  description?: Label
+  sizes: WidgetSize[]
+  /**
+   * The tile's parameters (PAGE-6), set by the person who places it: a zod object of at most 10 scalar fields (string,
+   * number, integer, boolean, a string enum; optional or with a default allowed), each with a `label`
+   * (`.meta({ label })`). Published as JSON Schema in `_meta["com.clegra/web-map"].widget.params`; the host reads the
+   * tile at `webmap://widgets/<name>?key=value`, and `data` receives the values parsed by this schema.
+   */
+  params?: P
+  data(ctx: Context, params: WidgetParamsOf<P>): Tile | Promise<Tile>
+  allow?(ctx: Context): boolean | Promise<boolean>
+}
+export type WidgetHandle = { readonly kind: "widget"; readonly name: string; readonly config: WidgetConfig<z.ZodObject | undefined> }
 
-export function defineWidget(config: WidgetConfig): WidgetHandle {
-  return Object.freeze({ kind: "widget" as const, name: config.name, config })
+export function defineWidget<P extends z.ZodObject | undefined = undefined>(config: WidgetConfig<P>): WidgetHandle {
+  return Object.freeze({ kind: "widget" as const, name: config.name, config: config as unknown as WidgetHandle["config"] })
 }
 
 // ------------------------------------------------------------------ agents (app-agents profile)

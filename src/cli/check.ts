@@ -302,6 +302,7 @@ export async function checkApp(options: CheckOptions): Promise<Report> {
   {
     const badges = [...new Set(pages.map((p) => p.badge).filter((b): b is string => typeof b === "string"))]
     const widgets = resources.filter((r) => isObj(r._meta?.[WEB_MAP]) && isObj((r._meta![WEB_MAP] as Json).widget))
+    const widgetOf = (r: (typeof widgets)[number]) => (r._meta![WEB_MAP] as Json).widget as Json
     const problems: string[] = []
     for (const b of badges) {
       try {
@@ -312,6 +313,9 @@ export async function checkApp(options: CheckOptions): Promise<Report> {
       }
     }
     for (const w of widgets) {
+      // A widget whose params are required is read only with them (PAGE-6): the plain URI is no read of it.
+      const params = (widgetOf(w).params ?? null) as Json | null
+      if (isObj(params) && Array.isArray(params.required) && params.required.length) continue
       try {
         const v = await readJson(w.uri)
         if (!isObj(v) || typeof v.title !== "string") problems.push(`${w.uri}: a tile needs a title`)

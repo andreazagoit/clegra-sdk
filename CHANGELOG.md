@@ -6,6 +6,30 @@ and its `clegra/ui`, the `modelapp` package, docs/map): they are history.
 
 ## [Unreleased]
 
+## [0.4.0-next.15] - 2026-12-16
+
+### Changed
+
+- Flows: the built-in button source is `{ builtin: "conversations", content: "conversation" }` (was `{ builtin:
+  "mail", … }`, removed with no alias): a button is drawn on any conversation of the host's messages (email, internal
+  chat, a messaging connector), not only on emails, and a call from such a run carries `source: { builtin:
+  "conversations" }` in `_meta["com.clegra/flows"]`. `defineTool` refuses `builtin: "mail"`.
+
+### Added
+
+- Widget parameters (web-map PAGE-6): `defineWidget({ params })` takes a zod object of at most 10 labelled scalar
+  fields (string, number, integer, boolean, a string enum; optional or with a default). They are published as JSON
+  Schema in `_meta["com.clegra/web-map"].widget.params` (each label as `title` in the caller's language); the host
+  reads the tile at `webmap://widgets/<name>?key=value`, and `data(ctx, params)` gets the values parsed by the schema,
+  typed. An unknown key or a value that doesn't fit is refused with `InvalidParams`. A widget without params is
+  unchanged (`data` gets `{}`); `clegra check` skips reading a widget whose params are required.
+- Flows: a button can sit on one of the app's own widgets, `on: { widget: handle }`, written `{ "widget": "<name>" }`;
+  its `map` points into the widget's params (the flow's record data), and it has no `urlInput`. `defineApp` checks
+  that the widget is the app's and that the map's pointers name its params.
+- Flows: the `conversation` content has an optional `channel` (`email`, `internal`, `telegram`, `whatsapp` or another
+  connector's id), and a participant (a conversation's `participant[]`, a message's `sender` and `recipient[]`) may
+  carry `telephone` and `identifier` (the person's handle on the channel) besides `name` and `email`; all optional.
+
 ## [0.4.0-next.14] - 2026-12-11
 
 - The generated list page keeps a row's date on one line, in its short form («10/12/26»; the record page keeps the

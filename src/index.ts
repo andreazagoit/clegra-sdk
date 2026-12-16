@@ -39,6 +39,7 @@ export type {
   WidgetConfig,
   WidgetHandle,
   WidgetSize,
+  WidgetParamsOf,
 } from "./define"
 export { defineApp, type App } from "./app"
 export { A2UI_MIME_TYPE, a2uiTemplateUri, defineA2uiTemplate, type A2uiMessage, type A2uiTemplateConfig, type A2uiTemplateHandle, type RecordA2ui } from "./a2ui"

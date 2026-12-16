@@ -1,4 +1,4 @@
-import { createMcpHandler, inputRequired, McpServer, ResourceNotFoundError, ResourceTemplate, type CallToolResult, type ServerContext, type ServerEventBus } from "@modelcontextprotocol/server"
+import { createMcpHandler, inputRequired, McpServer, ResourceNotFoundError, ResourceTemplate, UriTemplate, type CallToolResult, type ServerContext, type ServerEventBus } from "@modelcontextprotocol/server"
 import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills"
 
 import { A2UI_MIME_TYPE, a2uiContent, a2uiTemplateUri, checkA2ui, templatesOf } from "./a2ui"
@@ -17,6 +17,7 @@ import { boundTool, hasModeScope, linkTool, MARKER, modeScope, REVISION, SESSION
 import type { SignIn } from "./signin/module"
 import { MemoryStore, type Store } from "./store"
 import { expand, match, pathVars } from "./template"
+import { widgetParamKeys, widgetParamsMeta, widgetParamsOf } from "./widgets"
 
 export const WEB_MAP = "com.clegra/web-map"
 export const WEB_MAP_REVISION = "0.2"
@@ -24,6 +25,21 @@ export { FLOWS, FLOWS_REVISION } from "./flows"
 export const PAGES_URI = "webmap://pages"
 export const badgeUri = (name: string) => `webmap://badges/${name}`
 export const widgetUri = (name: string) => `webmap://widgets/${name}`
+
+/**
+ * A widget's URI with its parameters as the query (`webmap://widgets/<name>{?status,owner}`): any of them, in any order
+ * (RFC 6570's form-style query only matches them in order). What the query holds is `widgetParamsOf`'s to check.
+ */
+class WidgetQuery extends UriTemplate {
+  private readonly base: string
+  constructor(name: string, keys: string[]) {
+    super(`${widgetUri(name)}{?${keys.join(",")}}`)
+    this.base = `${widgetUri(name)}?`
+  }
+  override match(uri: string): Record<string, string> | null {
+    return uri.startsWith(this.base) ? {} : null
+  }
+}
 /** The Server Card's media type and the `$schema` every card carries (MCP Server Cards, SEP-2127: `ext-server-card` `schema.ts`). */
 export const SERVER_CARD_TYPE = "application/mcp-server-card+json"
 export const SERVER_CARD_SCHEMA = "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"
@@ -475,10 +491,17 @@ export function serve(app: App, options: ServeOptions): ServedApp {
     }
     for (const w of app.widgets.values()) {
       const uri = widgetUri(w.name)
-      server.registerResource(`widget:${w.name}`, uri, { title: t(w.config.title), ...(w.config.description ? { description: t(w.config.description) } : {}), mimeType: "application/json", _meta: { [WEB_MAP]: { widget: { sizes: w.config.sizes } } }, cacheHint: { cacheScope: "private", ttlMs: 0 } }, async () => {
-        if (w.config.allow && !(await w.config.allow(ctxBase))) throw new ResourceNotFoundError(uri)
-        return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(await w.config.data(ctxBase)) }] }
-      })
+      const params = widgetParamsMeta(w, locale, app.locale)
+      const metadata = { title: t(w.config.title), ...(w.config.description ? { description: t(w.config.description) } : {}), mimeType: "application/json" }
+      const cacheHint = { cacheScope: "private" as const, ttlMs: 0 }
+      // One read for both URIs: the tile's own, and with its parameters as the query (PAGE-6).
+      const read = async (at: URL) => {
+        if (w.config.allow && !(await w.config.allow(ctxBase))) throw new ResourceNotFoundError(at.href)
+        const values = widgetParamsOf(w, at)
+        return { contents: [{ uri: at.href, mimeType: "application/json", text: JSON.stringify(await w.config.data(ctxBase, values as never)) }] }
+      }
+      server.registerResource(`widget:${w.name}`, uri, { ...metadata, _meta: { [WEB_MAP]: { widget: { sizes: w.config.sizes, ...(params ? { params } : {}) } } }, cacheHint }, read)
+      if (params) server.registerResource(`widget:${w.name}:params`, new ResourceTemplate(new WidgetQuery(w.name, widgetParamKeys(w)), { list: undefined }), { ...metadata, cacheHint }, read)
     }
     loadedCatalog?.attach(server)
     options.mcp?.(server, ctxBase)

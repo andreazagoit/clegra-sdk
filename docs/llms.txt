@@ -1,6 +1,6 @@
 # @clegra/sdk
 
-> Clegra apps: a web app with a plain MCP server (revision 2026-07-28, the official @modelcontextprotocol/server underneath) plus small extensions: com.clegra/web-map (records as resources at their web URLs, tools that name their page, the per-person webmap://pages resource, badges and widgets), com.clegra/flows (tools as blocks of flows, ready-made buttons, record contents and event triggers), and profiles for session transfer, access scopes, app agents as skills, the app's own confirmation of irreversible calls, and two event types. Agents use MCP tools; pages are for people; one OAuth login on the app's own page.
+> Clegra apps: a web app with a plain MCP server (revision 2026-07-28, the official @modelcontextprotocol/server underneath) plus small extensions: com.clegra/web-map (records as resources at their web URLs, tools that name their page, the per-person webmap://pages resource, badges and widgets with typed parameters), com.clegra/flows (tools as blocks of flows, ready-made buttons on mail, records, content or the app's own widgets, record contents and event triggers), and profiles for session transfer, access scopes, app agents as skills, the app's own confirmation of irreversible calls, and two event types. Agents use MCP tools; pages are for people; one OAuth login on the app's own page.
 
 ## Docs
 

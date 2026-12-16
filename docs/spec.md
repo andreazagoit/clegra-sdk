@@ -99,11 +99,13 @@ const completeJob = defineTool({
 - **`flow`** ([flows](extensions/flows.md)): the tool as a block of a host's flows, with ready-made buttons.
   `flow: { block?: { title?, icon?, unattended?, accepts?: [{ type, map: { input: "standardField" }, mimeTypes? }],
   returns?: [{ type, fields: { standardField: "/json/pointer" } }] }, buttons?: [{ id, title?, on, prepare: "map" |
-  "clegra", map?, hint?, confirm?, urlInput? }] }`, `on` one of `{ builtin: "mail", content: "conversation" }`,
-  `{ url, recordType }` (another app's MCP endpoint and entity), `{ content: type }`. The input is closed
-  (`z.strictObject`, nested objects too) and every property, nested ones too, is titled (FLW-20): `.meta({ title })`
-  in one language, or `.meta({ label: { en, it } })`, served as `title` in the caller's language. `block.title` and
-  a button's `title` default to the tool's title.
+  "clegra", map?, hint?, confirm?, urlInput? }] }`, `on` one of `{ builtin: "conversations", content:
+  "conversation" }` (any conversation of the host's messages), `{ url, recordType }` (another app's MCP endpoint and
+  entity), `{ content: type }`, `{ widget }` (a handle of one of the app's own widgets: the button sits on its tile,
+  `map` points into the widget's params, no `urlInput`). The input is closed (`z.strictObject`, nested objects too)
+  and every property, nested ones too, is titled (FLW-20): `.meta({ title })` in one language, or `.meta({ label: {
+  en, it } })`, served as `title` in the caller's language. `block.title` and a button's `title` default to the
+  tool's title.
 - **`visibility: "app"`** hides the tool from models (`_meta.ui.visibility: ["app"]`).
 - **`a2ui`** (an A2UI template, §1.6) names the layout its results are drawn with (`_meta.ui.resourceUri`
   `a2ui://<name>`, `_meta.ui.mimeType` `application/a2ui+json`).
@@ -135,13 +137,23 @@ const openJobs = defineBadge({ name: "open", value: (ctx) => jobs.countOpen(ctx.
 const jobsPage = definePage({ name: "jobs", title: "Jobs", path: "/jobs{?status}", role: "list", entity: job, nav: { section: "Work", order: 10 }, badge: openJobs, frame: true })
 const jobPage = definePage({ name: "job", title: "Job", path: "/jobs/{id}", role: "record", entity: job, frame: true })
 const tile = defineWidget({ name: "open-jobs", title: "Open jobs", sizes: ["small", "medium"], data: (ctx) => ({ title: "Open jobs", value: 12, url: `${ctx.origin}/jobs?status=open` }) })
+const byStatus = defineWidget({
+  name: "jobs-by-status", title: "Jobs", sizes: ["small"],
+  params: z.object({ status: z.enum(["open", "done"]).meta({ label: { en: "Status", it: "Stato" } }), limit: z.number().int().optional().meta({ label: "Rows" }) }),
+  data: (ctx, { status, limit }) => ({ title: `Jobs: ${status}`, value: jobs.count(ctx.person, status, limit) }),
+})
 ```
 
 - A page: `path` (URI Template, query expressions allowed at the end), `role` (`list`, `record`, `create`,
   `dashboard`, `settings`, `other`), `entity?`, `nav?: { section?, order }`, `tools?` (tool names: ordering only,
   MAP-1), `badge?`, `frame?` (default false: whether a client may frame it), `allow?(ctx)`.
-- A badge: `value(ctx)` → number. A widget: `sizes`, `data(ctx)` → the tile payload of PAGE-6 (`title`, `value?`,
-  `unit?`, `trend?`, `rows?`, `url?`). Both may have `allow`.
+- A badge: `value(ctx)` → number. A widget: `sizes`, `data(ctx, params)` → the tile payload of PAGE-6 (`title`,
+  `value?`, `unit?`, `trend?`, `rows?`, `url?`). Both may have `allow`.
+- A widget's `params?` (PAGE-6): a zod object of at most 10 scalar fields (`z.string()`, `z.number()`, `.int()`,
+  `z.boolean()`, `z.enum([...])`; `.optional()` and `.default()` allowed), each with a label (`.meta({ label })`),
+  set by the person who places the tile. The values arrive as the read's query (`webmap://widgets/<name>?status=open`)
+  and `data` gets them parsed by the schema, typed; a value that doesn't fit is refused before `data` runs. Without
+  `params`, `data` gets `{}` and a query is refused. `defineApp` checks the fields.
 
 Pages are the app's own (any framework). For an app without a site, `serve(app, { pages: "generated" })` draws
 read-only pages for its records and lists (§5).
@@ -219,12 +231,12 @@ with its own components; any other client keeps the text and the record links.
 | Definition | Becomes |
 |---|---|
 | The app | `server/discover`: `serverInfo` (name, version, title, description, icons), `instructions`, `capabilities.extensions`: `com.clegra/web-map` `{ revision: "0.2", origin }`; `com.clegra/flows` `{ revision: "0.1" }` when a tool has `flow`, an entity `contents` or a notification type `trigger`; `io.modelcontextprotocol/events` `{ delivery: ["webhook"] }` with notification types; `io.modelcontextprotocol/skills` with agents |
-| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/flows"]: { block: { title, icon?, unattended?, accepts, returns }, buttons }` (titles translated); input properties with `.meta({ label })` carry it as `title` in the caller's language, `_meta.ui.visibility` when app-only, `_meta.ui.resourceUri` and `mimeType` with an A2UI template |
+| A tool | A tool with its annotations, `_meta["com.clegra/web-map"]: { entity, on, recordArg?, page? }` (`page` an absolute URI Template), `_meta["com.clegra/flows"]: { block: { title, icon?, unattended?, accepts, returns }, buttons }` (titles translated; a button on a widget is `on: { widget: "<name>" }`); input properties with `.meta({ label })` carry it as `title` in the caller's language, `_meta.ui.visibility` when app-only, `_meta.ui.resourceUri` and `mimeType` with an A2UI template |
 | An A2UI template | The resource `a2ui://<name>`, `mimeType: application/a2ui+json`: its messages in the caller's language |
 | An entity | A resource template `uriTemplate: <origin><path>`, `mimeType: application/json`, `_meta["com.clegra/web-map"].record: { entity, get?, list?, card }` (`get`/`list`: its first read-only record and collection tools), `_meta["com.clegra/app-share"].shareAs`; reads are `cacheScope: private` with `ttlMs` |
 | Pages | One resource, `webmap://pages`: `{ pages: [{ url, name, title, role, entity?, nav?, tools?, badge?, frame? }] }`, only those the person may open |
 | A badge | The resource `webmap://badges/<name>`: `{ "value": n }` |
-| A widget | The resource `webmap://widgets/<name>` with `_meta["com.clegra/web-map"].widget: { sizes }`: the tile payload |
+| A widget | The resource `webmap://widgets/<name>` with `_meta["com.clegra/web-map"].widget: { sizes, params? }` (`params` the JSON Schema object of its parameters, each labelled `title` in the caller's language): the tile payload. With params, also the template `webmap://widgets/<name>{?key,…}`: a read with them as the query, in any order |
 | An agent | A skill (above) |
 | Session transfer | The tools `create_bound_browser_session` (when the app has a login; hidden from models) and `create_browser_session` (with `sessionTransfer.link`), marker `_meta["com.clegra/session-transfer"]: { revision: "0.3", mode }` |
 | Notification types | `events/list`, `events/subscribe`, `events/unsubscribe` (§7); with a `trigger`, the notification event type carries `_meta["com.clegra/flows"].triggers: [{ type, title, recordType, filters }]` |

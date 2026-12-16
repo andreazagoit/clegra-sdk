@@ -202,6 +202,18 @@ page in the app's navigation (`section` is display text, translated by the app; 
 
   Only `title` is required; `rows` use the roles of `card` (REC-4). A richer tile is an MCP Apps view or an A2UI
   surface the app also offers; where it is pinned is the client's business.
+
+  A tile MAY take **parameters**, set by the person who places it (one tile «Jobs» shown once for `open`, once for
+  `done`). `widget.params` is a JSON Schema object of at most 10 scalar properties, each with a `title` in the
+  caller's language: `{ "type": "object", "properties": { "status": { "type": "string", "title": "Status",
+  "enum": ["open", "done"] }, "limit": { "type": "integer", "title": "Rows" } }, "required": ["status"] }`. A
+  property's key is a letter then letters, digits or `_` (at most 41 characters); its `type` is `string`, `number`,
+  `integer` or `boolean`, with an optional `enum` (at most 50 values). The client reads the tile with the values as
+  the URI's query, URL-encoded text (`webmap://widgets/jobs?status=open&limit=5`; a boolean as `true` or `false`),
+  only keys it declares; the server reads them by their types and answers an invalid one (an unknown key, a value
+  that doesn't fit, a required one missing) with `InvalidParams`. A client ignores a property it can't show (no
+  title, another type). A tile without `params` is read at its own URI, with no query. A
+  [flows](flows.md) button MAY be drawn on a tile (`on: { "widget": <name> }`): its flow reads the parameters.
 - **PAGE-7 Refresh by change.** Counters and tiles are resources: a client subscribes (`subscriptions/listen` with
   `resourceSubscriptions`) and re-reads on `notifications/resources/updated` or when the URI appears in a result's
   `changed`. It MUST NOT refresh on a timer.
@@ -357,7 +369,13 @@ unregistered scheme.
         "title": { "type": "string" }, "subtitle": { "type": "string" }, "status": { "type": "string" },
         "amount": { "type": "string" }, "date": { "type": "string" } } } } },
     "resource": { "type": "object", "properties": { "record": { "$ref": "#/$defs/record" },
-      "widget": { "type": "object", "properties": { "sizes": { "type": "array", "items": { "enum": ["small", "medium", "large"] } } } } } },
+      "widget": { "type": "object", "properties": { "sizes": { "type": "array", "items": { "enum": ["small", "medium", "large"] } },
+        "params": { "type": "object", "required": ["type", "properties"], "properties": {
+          "type": { "const": "object" }, "required": { "type": "array", "items": { "type": "string" } },
+          "properties": { "type": "object", "maxProperties": 10, "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,40}$" },
+            "additionalProperties": { "type": "object", "required": ["type", "title"], "properties": {
+              "type": { "enum": ["string", "number", "integer", "boolean"] }, "title": { "type": "string" },
+              "enum": { "type": "array", "maxItems": 50, "items": { "type": ["string", "number"] } } } } } } } } } } },
     "pages": { "type": "object", "required": ["pages"], "properties": { "pages": { "type": "array", "items": {
       "type": "object", "required": ["url", "name", "title", "role"], "properties": {
         "url": { "type": "string" }, "name": { "type": "string" }, "title": { "type": "string" },
